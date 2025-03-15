@@ -232,13 +232,25 @@ function animateNoise() {
       const value = getRandomPixel();
       
       if (isColorEnabled) {
-        // Color mode: Mix original colors with noise
-        const colorInfluence = 0.7; // How much original color bleeds through
-        const noiseInfluence = 1 - colorInfluence;
+        // Color mode: Apply sporadic color effects
+        const randomFactor = Math.random();
+        const colorSpread = Math.random() > 0.7; // Sporadic color bursts
         
-        currentData[i] = Math.floor(r * colorInfluence + value * noiseInfluence);
-        currentData[i + 1] = Math.floor(g * colorInfluence + value * noiseInfluence);
-        currentData[i + 2] = Math.floor(b * colorInfluence + value * noiseInfluence);
+        // Random color influence that fades in and out
+        const colorInfluence = colorSpread ? (0.4 + Math.random() * 0.5) : (Math.random() * 0.2);
+        
+        // Sometimes use random colors instead of original
+        if (Math.random() > 0.7 && colorSpread) {
+          // Random color burst
+          currentData[i] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
+          currentData[i + 1] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
+          currentData[i + 2] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
+        } else {
+          // Mix original colors with noise with varying influence
+          currentData[i] = Math.floor(r * colorInfluence + value * (1 - colorInfluence));
+          currentData[i + 1] = Math.floor(g * colorInfluence + value * (1 - colorInfluence));
+          currentData[i + 2] = Math.floor(b * colorInfluence + value * (1 - colorInfluence));
+        }
       } else {
         // B&W mode: Just use noise value for all channels
         currentData[i] = value;
@@ -504,13 +516,25 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
       const value = getRandomPixel();
       
       if (useColor) {
-        // Color mode: Mix original colors with noise
-        const colorInfluence = 0.7; // How much original color bleeds through
-        const noiseInfluence = 1 - colorInfluence;
+        // Color mode: Apply sporadic color effects (same as main canvas)
+        const randomFactor = Math.random();
+        const colorSpread = Math.random() > 0.7; // Sporadic color bursts
         
-        currentData[i] = Math.floor(r * colorInfluence + value * noiseInfluence);
-        currentData[i + 1] = Math.floor(g * colorInfluence + value * noiseInfluence);
-        currentData[i + 2] = Math.floor(b * colorInfluence + value * noiseInfluence);
+        // Random color influence that fades in and out
+        const colorInfluence = colorSpread ? (0.4 + Math.random() * 0.5) : (Math.random() * 0.2);
+        
+        // Sometimes use random colors instead of original
+        if (Math.random() > 0.7 && colorSpread) {
+          // Random color burst
+          currentData[i] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
+          currentData[i + 1] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
+          currentData[i + 2] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
+        } else {
+          // Mix original colors with noise with varying influence
+          currentData[i] = Math.floor(r * colorInfluence + value * (1 - colorInfluence));
+          currentData[i + 1] = Math.floor(g * colorInfluence + value * (1 - colorInfluence));
+          currentData[i + 2] = Math.floor(b * colorInfluence + value * (1 - colorInfluence));
+        }
       } else {
         // B&W mode: Just use noise value for all channels
         currentData[i] = value;
