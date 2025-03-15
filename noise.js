@@ -225,6 +225,8 @@ function createGalleryItem(imageData) {
   
   const canvas = document.createElement('canvas');
   canvas.className = 'gallery-canvas';
+  canvas.width = 200;
+  canvas.height = 200;
   item.appendChild(canvas);
   
   const prompt = document.createElement('div');
@@ -234,8 +236,6 @@ function createGalleryItem(imageData) {
 
   // Set up the noise effect for this gallery item
   const ctx = canvas.getContext('2d');
-  canvas.width = 200;
-  canvas.height = 200;
 
   function generateStaticNoise() {
     const imageData = ctx.createImageData(canvas.width, canvas.height);
@@ -255,18 +255,28 @@ function createGalleryItem(imageData) {
   const staticNoise = generateStaticNoise();
   ctx.putImageData(staticNoise, 0, 0);
 
+  item.addEventListener('click', () => {
+    if (imageData.url) {
+      window.open(imageData.url, '_blank');
+    }
+  });
+
   return item;
 }
 
 function updateGallery() {
-  const galleryGrid = document.getElementById('galleryGrid');
+  const galleryGrid = document.querySelector('.gallery-grid');
+  if (!galleryGrid) return;
+  
   galleryGrid.innerHTML = '';
   
   const images = room.collection('generated_images').getList();
-  images.forEach(imageData => {
-    const item = createGalleryItem(imageData);
-    galleryGrid.appendChild(item);
-  });
+  if (Array.isArray(images)) {
+    images.forEach(imageData => {
+      const item = createGalleryItem(imageData);
+      galleryGrid.appendChild(item);
+    });
+  }
 }
 
 // Subscribe to database changes
@@ -274,8 +284,10 @@ room.collection('generated_images').subscribe(() => {
   updateGallery();
 });
 
-// Initial gallery load
-updateGallery();
+// Wait for DOM content to be loaded before initializing
+document.addEventListener('DOMContentLoaded', () => {
+  updateGallery();
+});
 
 // Remove slider event listener
 noiseSlider.removeEventListener('input', () => {});
