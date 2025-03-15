@@ -1,3 +1,6 @@
+const room = new WebsimSocket();
+let selectedImage = null;
+
 let bgCanvas = document.getElementById('backgroundNoiseCanvas');
 let bgCtx = bgCanvas.getContext('2d');
 
@@ -194,6 +197,12 @@ async function generateImage() {
       height: 1024,
     });
 
+    // Store the generated image in the database
+    await room.collection('generated_images').create({
+      prompt: prompt,
+      imageUrl: result.url,
+    });
+
     const response = await fetch(result.url);
     const blob = await response.blob();
     const localUrl = URL.createObjectURL(blob);
@@ -209,6 +218,41 @@ async function generateImage() {
     loadingMessage.style.display = 'none';
   }
 }
+
+function renderGallery(images) {
+  const gallery = document.getElementById('imageGallery');
+  gallery.innerHTML = '';
+  
+  images.forEach(image => {
+    const item = document.createElement('div');
+    item.className = 'gallery-item';
+    
+    const img = document.createElement('img');
+    img.src = image.imageUrl;
+    img.alt = image.prompt;
+    
+    const prompt = document.createElement('div');
+    prompt.className = 'prompt';
+    prompt.textContent = image.prompt;
+    
+    item.appendChild(img);
+    item.appendChild(prompt);
+    
+    item.addEventListener('click', async () => {
+      await applyNoiseEffect(image.imageUrl);
+    });
+    
+    gallery.appendChild(item);
+  });
+}
+
+room.collection('generated_images').subscribe((images) => {
+  // Sort images by creation date, newest first
+  const sortedImages = [...images].sort((a, b) => 
+    new Date(b.created_at) - new Date(a.created_at)
+  );
+  renderGallery(sortedImages);
+});
 
 // Event listeners
 generateButton.addEventListener('click', generateImage);
