@@ -93,12 +93,6 @@ function resizeCanvas() {
     
     ctx.drawImage(tempCanvas, x, y, width, height);
     
-    // Update container height to match aspect ratio if needed
-    const container = canvas.parentElement;
-    if (container && width > 0 && height > 0) {
-      container.style.height = height + 'px';
-    }
-    
     // Update the originalImageData to match the new canvas size
     window.originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     window.backgroundColor = detectBackgroundColor(window.originalImageData);
@@ -182,12 +176,6 @@ async function applyNoiseEffect(image) {
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, x, y, width, height);
-      
-      // Update container height to match aspect ratio
-      const container = canvas.parentElement;
-      if (container && width > 0 && height > 0) {
-        container.style.height = height + 'px';
-      }
       
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const bgColor = detectBackgroundColor(imageData);
