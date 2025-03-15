@@ -5,6 +5,9 @@ let bgCtx = bgCanvas.getContext('2d');
 function resizeBackgroundCanvas() {
   bgCanvas.width = window.innerWidth;
   bgCanvas.height = window.innerHeight;
+  
+  // Regenerate the static background noise when resized
+  generateBackgroundNoise();
 }
 
 resizeBackgroundCanvas();
@@ -42,6 +45,11 @@ function resizeCanvas() {
   const container = canvas.parentElement;
   canvas.width = container.offsetWidth;
   canvas.height = container.offsetHeight;
+  
+  // If we have an original image, reapply the effect
+  if (window.originalImageData) {
+    ctx.putImageData(window.originalImageData, 0, 0);
+  }
 }
 
 resizeCanvas();
@@ -94,13 +102,15 @@ async function applyNoiseEffect(image) {
     const img = new Image();
     img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      
+      // Adjust the scale to handle different aspect ratios
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
       const x = (canvas.width - width) / 2;
       const y = (canvas.height - height) / 2;
 
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, x, y, width, height);
       
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -234,9 +244,13 @@ function displayGalleryImages(screenshots) {
     `;
     
     const itemCanvas = galleryItem.querySelector('canvas');
-    itemCanvas.width = 150;
-    itemCanvas.height = 150;
-    const itemCtx = itemCanvas.getContext('2d');
+    const resizeGalleryItemCanvas = () => {
+      const rect = galleryItem.getBoundingClientRect();
+      itemCanvas.width = rect.width;
+      itemCanvas.height = rect.width; // Keep aspect ratio 1:1
+    };
+    
+    resizeGalleryItemCanvas();
     
     let isHovering = false;
     let frameToggle = false;
@@ -346,6 +360,20 @@ function displayGalleryImages(screenshots) {
     imagesGallery.appendChild(galleryItem);
   });
 }
+
+// Add resize event listener for gallery items
+window.addEventListener('resize', () => {
+  // Update all gallery item canvases
+  const galleryItems = document.querySelectorAll('.gallery-item');
+  galleryItems.forEach(item => {
+    const canvas = item.querySelector('canvas');
+    if (canvas) {
+      const rect = item.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.width; // Keep aspect ratio 1:1
+    }
+  });
+});
 
 // Function to animate noise in gallery items - matches the main scene animation
 function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseData) {
