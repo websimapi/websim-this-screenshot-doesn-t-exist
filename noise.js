@@ -68,13 +68,11 @@ colorToggleButton.addEventListener('click', () => {
 function resizeCanvas() {
   const container = canvas.parentElement;
   const containerWidth = container.offsetWidth;
+  const containerHeight = container.offsetHeight;
   
-  // Maintain 1:1 aspect ratio
+  // Make sure we use actual container dimensions
   canvas.width = containerWidth || 300;
-  canvas.height = containerWidth || 300;
-  
-  // Apply container height to match canvas
-  container.style.height = canvas.height + 'px';
+  canvas.height = containerHeight || 300;
   
   // Re-apply the current image if one exists
   if (window.originalImageData) {
@@ -170,6 +168,16 @@ async function applyNoiseEffect(image) {
     const img = new Image();
     img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
+      // Set canvas container dimensions based on image aspect ratio
+      const container = canvas.parentElement;
+      const containerWidth = container.offsetWidth;
+      const aspectRatio = img.height / img.width;
+      container.style.height = `${containerWidth * aspectRatio}px`;
+      
+      // Then set the canvas size to fit
+      canvas.width = containerWidth;
+      canvas.height = containerWidth * aspectRatio;
+      
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
@@ -572,8 +580,10 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
         
         // Apply color based on distance from color ball
         if (distance < scaledRadius) {
-          // Distance based color influence
+          // Distance based color influence (stronger at center, fades at edges)
           const colorInfluence = Math.max(0, 1 - (distance / scaledRadius));
+          
+          // Add some randomness to make it more dynamic
           const randomFactor = Math.random() * 0.3;
           const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
           
@@ -582,7 +592,7 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
           currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
           currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
         } else {
-          // Outside color ball radius - just use noise value
+          // Outside color ball radius - just use noise value for all channels
           currentData[i] = value;
           currentData[i + 1] = value;
           currentData[i + 2] = value;
@@ -628,6 +638,14 @@ animateNoise();
 window.addEventListener('resize', () => {
   resizeCanvas();
   resizeBackgroundCanvas();
+  
+  // Update canvas container size to maintain aspect ratio if we have an image
+  if (window.originalImageData) {
+    const container = canvas.parentElement;
+    const containerWidth = container.offsetWidth;
+    const aspectRatio = canvas.height / canvas.width;
+    container.style.height = `${containerWidth * aspectRatio}px`;
+  }
   
   // Update gallery item canvases with proper sizing
   const galleryItems = document.querySelectorAll('.gallery-item');
@@ -683,7 +701,7 @@ async function generateAndDownloadGif() {
     gifProgressText.textContent = '0%';
     downloadGifButton.disabled = true;
     
-    // Create a GIF instance
+    // Create a GIF instance with proper dimensions matching the canvas
     const gif = new GIF({
         workers: 2,
         quality: 10,
@@ -704,11 +722,6 @@ async function generateAndDownloadGif() {
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
     const tempCtx = tempCanvas.getContext('2d');
-    
-    // Match canvas container size for gif rendering
-    const containerWidth = canvas.parentElement.offsetWidth;
-    tempCanvas.width = containerWidth;
-    tempCanvas.height = containerWidth;
     
     // Save current color ball position/velocity to restore later
     const savedColorBallX = colorBallX;
