@@ -26,7 +26,7 @@ function generateBackgroundNoise() {
   bgCtx.putImageData(imageData, 0, 0);
 }
 
-// Generate background noise once at start
+// Generate background noise only once at start
 generateBackgroundNoise();
 
 let canvas = document.getElementById('noiseCanvas');
