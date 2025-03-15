@@ -244,6 +244,7 @@ function displayGalleryImages(screenshots) {
     `;
     
     const itemCanvas = galleryItem.querySelector('canvas');
+    const itemCtx = itemCanvas.getContext('2d');
     const resizeGalleryItemCanvas = () => {
       const rect = galleryItem.getBoundingClientRect();
       itemCanvas.width = rect.width;
