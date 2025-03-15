@@ -2,6 +2,7 @@
 <head>
   <title>This Screenshot Doesn't Exist</title>
   <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/gif.js@0.2.0/dist/gif.js"></script>
 </head>
 <body>
   <canvas id="backgroundNoiseCanvas"></canvas>
@@ -12,8 +13,10 @@
       <button id="bgToggleButton">BLACK Background</button>
       <button id="colorToggleButton">COLOR Mode OFF</button>
       <button id="generateButton">Generate</button>
+      <button id="downloadGifButton">Download GIF</button>
     </div>
     <div class="loading-message" style="display: none;">Generating your non-existent screenshot...</div>
+    <div id="gifProgress" class="loading-message" style="display: none;">Generating GIF: <span id="gifProgressText">0%</span></div>
     <div class="canvas-container">
       <canvas id="noiseCanvas"></canvas>
     </div>

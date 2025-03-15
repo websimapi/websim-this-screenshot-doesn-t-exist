@@ -116,6 +116,26 @@ h1 {
   background: #45a049;
 }
 
+#downloadGifButton {
+  padding: 15px 30px;
+  font-size: 16px;
+  border: none;
+  border-radius: 8px;
+  background: #4A6DDB;
+  color: white;
+  cursor: pointer;
+  transition: background 0.3s ease;
+}
+
+#downloadGifButton:hover {
+  background: #3A5DC9;
+}
+
+#gifProgress {
+  margin: 20px 0;
+  color: #5cb85c;
+}
+
 .loading-message {
   margin: 20px 0;
   font-style: italic;
