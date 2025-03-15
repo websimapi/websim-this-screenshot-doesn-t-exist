@@ -226,10 +226,83 @@ function displayGalleryImages(screenshots) {
   screenshots.forEach(screenshot => {
     const galleryItem = document.createElement('div');
     galleryItem.className = 'gallery-item';
+    
+    // Create placeholder with prompt text
     galleryItem.innerHTML = `
-      <img src="${screenshot.imageUrl}" alt="${screenshot.prompt}" crossorigin="anonymous">
+      <div class="placeholder"></div>
       <div class="image-prompt">${screenshot.prompt}</div>
     `;
+    
+    const placeholder = galleryItem.querySelector('.placeholder');
+    let isHovering = false;
+    let frameToggle = false;
+    let hoverInterval = null;
+    
+    // Create separate canvas for this gallery item
+    const itemCanvas = document.createElement('canvas');
+    itemCanvas.width = 150;
+    itemCanvas.height = 150;
+    const itemCtx = itemCanvas.getContext('2d');
+    placeholder.appendChild(itemCanvas);
+    
+    // Handle hover effect with two alternating frames
+    galleryItem.addEventListener('mouseenter', async () => {
+      isHovering = true;
+      
+      try {
+        const response = await fetch(screenshot.imageUrl);
+        const blob = await response.blob();
+        const localUrl = URL.createObjectURL(blob);
+        
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        
+        img.onload = () => {
+          // Draw image on canvas
+          const scale = Math.min(itemCanvas.width / img.width, itemCanvas.height / img.height);
+          const width = img.width * scale;
+          const height = img.height * scale;
+          const x = (itemCanvas.width - width) / 2;
+          const y = (itemCanvas.height - height) / 2;
+          
+          itemCtx.clearRect(0, 0, itemCanvas.width, itemCanvas.height);
+          itemCtx.drawImage(img, x, y, width, height);
+          
+          // Generate two frames of noise patterns
+          const frame1 = generateNoiseFrame(itemCtx, itemCanvas.width, itemCanvas.height);
+          const frame2 = generateNoiseFrame(itemCtx, itemCanvas.width, itemCanvas.height);
+          
+          // Start alternating between the two frames
+          if (isHovering) {
+            hoverInterval = setInterval(() => {
+              if (!isHovering) {
+                clearInterval(hoverInterval);
+                return;
+              }
+              
+              frameToggle = !frameToggle;
+              itemCtx.putImageData(frameToggle ? frame1 : frame2, 0, 0);
+            }, 300);
+          }
+          
+          URL.revokeObjectURL(localUrl);
+        };
+        
+        img.src = localUrl;
+      } catch (error) {
+        console.error('Error processing gallery image for hover:', error);
+      }
+    });
+    
+    galleryItem.addEventListener('mouseleave', () => {
+      isHovering = false;
+      if (hoverInterval) {
+        clearInterval(hoverInterval);
+        hoverInterval = null;
+      }
+      // Clear canvas when not hovering
+      itemCtx.clearRect(0, 0, itemCanvas.width, itemCanvas.height);
+    });
     
     galleryItem.addEventListener('click', async () => {
       promptInput.value = screenshot.prompt;
@@ -246,6 +319,37 @@ function displayGalleryImages(screenshots) {
     
     imagesGallery.appendChild(galleryItem);
   });
+}
+
+// Generate a single noise frame for gallery items
+function generateNoiseFrame(itemCtx, width, height) {
+  const imageData = itemCtx.getImageData(0, 0, width, height);
+  const data = imageData.data;
+  const bgColor = detectBackgroundColor(imageData);
+  
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    
+    if (!isBackgroundColor(r, g, b, bgColor)) {
+      // Apply noise to foreground pixels
+      const value = getRandomPixel();
+      data[i] = value;
+      data[i + 1] = value;
+      data[i + 2] = value;
+      data[i + 3] = 255;
+    } else {
+      // Apply static noise to background pixels
+      const value = getRandomPixel();
+      data[i] = value;
+      data[i + 1] = value;
+      data[i + 2] = value;
+      data[i + 3] = 255;
+    }
+  }
+  
+  return imageData;
 }
 
 // Subscribe to database changes
