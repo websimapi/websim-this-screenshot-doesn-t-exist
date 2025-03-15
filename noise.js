@@ -43,6 +43,13 @@ let noiseThreshold = 0.85;
 let isBlackBackground = true; // Default to black background
 let isColorEnabled = false; // Default to B&W noise
 
+// Add new variables for color ball effect
+let colorBallX = 0;
+let colorBallY = 0;
+let colorBallVelocityX = 5;
+let colorBallVelocityY = 3;
+let colorBallRadius = 100; // Radius of color influence
+
 // Toggle background color
 bgToggleButton.addEventListener('click', () => {
   isBlackBackground = !isBlackBackground;
@@ -216,6 +223,20 @@ function animateNoise() {
     return;
   }
 
+  // Update color ball position
+  if (isColorEnabled) {
+    colorBallX += colorBallVelocityX;
+    colorBallY += colorBallVelocityY;
+    
+    // Bounce off the edges
+    if (colorBallX <= 0 || colorBallX >= canvas.width) {
+      colorBallVelocityX *= -1;
+    }
+    if (colorBallY <= 0 || colorBallY >= canvas.height) {
+      colorBallVelocityY *= -1;
+    }
+  }
+
   const currentImageData = ctx.createImageData(canvas.width, canvas.height);
   const currentData = currentImageData.data;
   const originalData = window.originalImageData.data;
@@ -232,24 +253,34 @@ function animateNoise() {
       const value = getRandomPixel();
       
       if (isColorEnabled) {
-        // Color mode: Apply sporadic color effects
-        const randomFactor = Math.random();
-        const colorSpread = Math.random() > 0.7; // Sporadic color bursts
+        // Calculate pixel position
+        const pixelX = (i / 4) % canvas.width;
+        const pixelY = Math.floor((i / 4) / canvas.width);
         
-        // Random color influence that fades in and out
-        const colorInfluence = colorSpread ? (0.4 + Math.random() * 0.5) : (Math.random() * 0.2);
+        // Calculate distance from color ball center
+        const distance = Math.sqrt(
+          Math.pow(pixelX - colorBallX, 2) + 
+          Math.pow(pixelY - colorBallY, 2)
+        );
         
-        // Sometimes use random colors instead of original
-        if (Math.random() > 0.7 && colorSpread) {
-          // Random color burst
-          currentData[i] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
-          currentData[i + 1] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
-          currentData[i + 2] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
-        } else {
+        // Apply color based on distance from color ball
+        if (distance < colorBallRadius) {
+          // Distance based color influence (stronger at center, fades at edges)
+          const colorInfluence = Math.max(0, 1 - (distance / colorBallRadius));
+          
+          // Add some randomness to make it more dynamic
+          const randomFactor = Math.random() * 0.3;
+          const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
+          
           // Mix original colors with noise with varying influence
-          currentData[i] = Math.floor(r * colorInfluence + value * (1 - colorInfluence));
-          currentData[i + 1] = Math.floor(g * colorInfluence + value * (1 - colorInfluence));
-          currentData[i + 2] = Math.floor(b * colorInfluence + value * (1 - colorInfluence));
+          currentData[i] = Math.floor(r * effectiveInfluence + value * (1 - effectiveInfluence));
+          currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
+          currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
+        } else {
+          // Outside color ball radius - just use noise value for all channels
+          currentData[i] = value;
+          currentData[i + 1] = value;
+          currentData[i + 2] = value;
         }
       } else {
         // B&W mode: Just use noise value for all channels
@@ -506,6 +537,14 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
   const originalData = originalImageData.data;
   const staticData = staticNoiseData.data;
   
+  // Use a local ball position for gallery items
+  let localBallX, localBallY;
+  if (useColor) {
+    // Scale the ball position relative to this canvas size
+    localBallX = (colorBallX / canvas.width) * originalImageData.width;
+    localBallY = (colorBallY / canvas.height) * originalImageData.height;
+  }
+  
   for (let i = 0; i < currentData.length; i += 4) {
     const r = originalData[i];
     const g = originalData[i + 1];
@@ -516,24 +555,37 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
       const value = getRandomPixel();
       
       if (useColor) {
-        // Color mode: Apply sporadic color effects (same as main canvas)
-        const randomFactor = Math.random();
-        const colorSpread = Math.random() > 0.7; // Sporadic color bursts
+        // Calculate pixel position
+        const pixelX = (i / 4) % originalImageData.width;
+        const pixelY = Math.floor((i / 4) / originalImageData.width);
         
-        // Random color influence that fades in and out
-        const colorInfluence = colorSpread ? (0.4 + Math.random() * 0.5) : (Math.random() * 0.2);
+        // Calculate distance from color ball center
+        const distance = Math.sqrt(
+          Math.pow(pixelX - localBallX, 2) + 
+          Math.pow(pixelY - localBallY, 2)
+        );
         
-        // Sometimes use random colors instead of original
-        if (Math.random() > 0.7 && colorSpread) {
-          // Random color burst
-          currentData[i] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
-          currentData[i + 1] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
-          currentData[i + 2] = Math.random() > 0.5 ? Math.floor(Math.random() * 255) : value;
-        } else {
+        // Scale the radius relative to this canvas size
+        const scaledRadius = (colorBallRadius / canvas.width) * originalImageData.width;
+        
+        // Apply color based on distance from color ball
+        if (distance < scaledRadius) {
+          // Distance based color influence (stronger at center, fades at edges)
+          const colorInfluence = Math.max(0, 1 - (distance / scaledRadius));
+          
+          // Add some randomness to make it more dynamic
+          const randomFactor = Math.random() * 0.3;
+          const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
+          
           // Mix original colors with noise with varying influence
-          currentData[i] = Math.floor(r * colorInfluence + value * (1 - colorInfluence));
-          currentData[i + 1] = Math.floor(g * colorInfluence + value * (1 - colorInfluence));
-          currentData[i + 2] = Math.floor(b * colorInfluence + value * (1 - colorInfluence));
+          currentData[i] = Math.floor(r * effectiveInfluence + value * (1 - effectiveInfluence));
+          currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
+          currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
+        } else {
+          // Outside color ball radius - just use noise value for all channels
+          currentData[i] = value;
+          currentData[i + 1] = value;
+          currentData[i + 2] = value;
         }
       } else {
         // B&W mode: Just use noise value for all channels
