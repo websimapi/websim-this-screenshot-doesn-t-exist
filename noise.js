@@ -105,8 +105,16 @@ async function generateImage() {
       height: 1024,
     });
 
-    await applyNoiseEffect(result.url);
+    // Create a local blob URL from the remote image
+    const response = await fetch(result.url);
+    const blob = await response.blob();
+    const localUrl = URL.createObjectURL(blob);
+
+    await applyNoiseEffect(localUrl);
     animateNoise(); // Start continuous noise animation
+
+    // Clean up the object URL after we're done
+    URL.revokeObjectURL(localUrl);
   } catch (error) {
     console.error('Error generating image:', error);
   } finally {
