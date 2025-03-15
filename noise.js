@@ -106,8 +106,20 @@ async function applyNoiseEffect(image) {
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const bgColor = detectBackgroundColor(imageData);
       
+      // Generate static noise for background areas
+      const staticNoiseData = ctx.createImageData(canvas.width, canvas.height);
+      const staticData = staticNoiseData.data;
+      for (let i = 0; i < staticData.length; i += 4) {
+        const value = getRandomPixel();
+        staticData[i] = value;
+        staticData[i + 1] = value;
+        staticData[i + 2] = value;
+        staticData[i + 3] = 255;
+      }
+      
       window.originalImageData = imageData;
       window.backgroundColor = bgColor;
+      window.staticNoiseData = staticNoiseData;
       
       resolve();
     };
@@ -122,7 +134,7 @@ function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
 }
 
 function animateNoise() {
-  if (!window.originalImageData || !window.backgroundColor) {
+  if (!window.originalImageData || !window.backgroundColor || !window.staticNoiseData) {
     generateNoise();
     requestAnimationFrame(animateNoise);
     return;
@@ -131,6 +143,7 @@ function animateNoise() {
   const currentImageData = ctx.createImageData(canvas.width, canvas.height);
   const currentData = currentImageData.data;
   const originalData = window.originalImageData.data;
+  const staticData = window.staticNoiseData.data;
   const bgColor = window.backgroundColor;
   
   for (let i = 0; i < currentData.length; i += 4) {
@@ -139,15 +152,18 @@ function animateNoise() {
     const b = originalData[i + 2];
     
     if (!isBackgroundColor(r, g, b, bgColor)) {
-      // Apply black and white noise to non-background pixels
+      // Apply animated black and white noise to non-background pixels
       const value = getRandomPixel();
       currentData[i] = value;     // R
       currentData[i + 1] = value; // G
       currentData[i + 2] = value; // B
       currentData[i + 3] = 255;   // A
     } else {
-      // Make background transparent
-      currentData[i + 3] = 0;
+      // Use static noise for background areas
+      currentData[i] = staticData[i];     // R
+      currentData[i + 1] = staticData[i + 1]; // G
+      currentData[i + 2] = staticData[i + 2]; // B
+      currentData[i + 3] = 0;   // A (transparent)
     }
   }
   
