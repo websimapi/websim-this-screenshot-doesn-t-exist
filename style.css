@@ -9,6 +9,7 @@ body {
   align-items: center;
   position: relative;
   overflow: hidden;
+  overflow-y: auto;
 }
 
 #backgroundNoiseCanvas {
@@ -134,8 +135,8 @@ h1 {
 .gallery-container {
   margin-top: 40px;
   width: 100%;
-  max-height: 400px;
-  overflow-y: auto;
+  max-height: none;
+  overflow-y: visible;
   padding-right: 10px;
   border-radius: 8px;
   background: rgba(0,0,0,0.2);
