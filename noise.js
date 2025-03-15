@@ -36,16 +36,25 @@ let ctx = canvas.getContext('2d');
 let generateButton = document.getElementById('generateButton');
 let promptInput = document.getElementById('promptInput');
 let bgToggleButton = document.getElementById('bgToggleButton');
+let colorToggleButton = document.getElementById('colorToggleButton');
 let loadingMessage = document.querySelector('.loading-message');
 let imagesGallery = document.getElementById('imagesGallery');
 let noiseThreshold = 0.85;
 let isBlackBackground = true; // Default to black background
+let isColorEnabled = false; // Default to B&W noise
 
 // Toggle background color
 bgToggleButton.addEventListener('click', () => {
   isBlackBackground = !isBlackBackground;
   bgToggleButton.textContent = isBlackBackground ? 'BLACK Background' : 'WHITE Background';
   bgToggleButton.classList.toggle('white', !isBlackBackground);
+});
+
+// Toggle color mode
+colorToggleButton.addEventListener('click', () => {
+  isColorEnabled = !isColorEnabled;
+  colorToggleButton.textContent = isColorEnabled ? 'COLOR Mode ON' : 'COLOR Mode OFF';
+  colorToggleButton.classList.toggle('color', isColorEnabled);
 });
 
 // Set canvas size
@@ -221,9 +230,22 @@ function animateNoise() {
     if (!isBackgroundColor(r, g, b, bgColor)) {
       // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
-      currentData[i] = value;
-      currentData[i + 1] = value;
-      currentData[i + 2] = value;
+      
+      if (isColorEnabled) {
+        // Color mode: Mix original colors with noise
+        const colorInfluence = 0.7; // How much original color bleeds through
+        const noiseInfluence = 1 - colorInfluence;
+        
+        currentData[i] = Math.floor(r * colorInfluence + value * noiseInfluence);
+        currentData[i + 1] = Math.floor(g * colorInfluence + value * noiseInfluence);
+        currentData[i + 2] = Math.floor(b * colorInfluence + value * noiseInfluence);
+      } else {
+        // B&W mode: Just use noise value for all channels
+        currentData[i] = value;
+        currentData[i + 1] = value;
+        currentData[i + 2] = value;
+      }
+      
       currentData[i + 3] = 255;
     } else {
       // Use the pre-generated static noise for background
@@ -265,11 +287,12 @@ async function generateImage() {
 
     await applyNoiseEffect(localUrl);
     
-    // Save image to multiplayer database with the full prompt including background
+    // Save image to multiplayer database with the prompt and settings
     await room.collection('screenshots').create({
       prompt: promptInput.value.trim(), // Save original prompt without background text
       imageUrl: result.url,
-      backgroundType: isBlackBackground ? 'black' : 'white'
+      backgroundType: isBlackBackground ? 'black' : 'white',
+      colorMode: isColorEnabled
     });
     
     // Clean up the object URL after we're done
@@ -388,7 +411,9 @@ function displayGalleryImages(screenshots) {
           
           // Start animation if still hovering - apply noise filter immediately
           if (isHovering) {
-            animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData);
+            // Check if screenshot has color mode set, default to false if not specified
+            const useColor = !!screenshot.colorMode;
+            animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData, useColor);
             
             hoverInterval = setInterval(() => {
               if (!isHovering) {
@@ -396,7 +421,7 @@ function displayGalleryImages(screenshots) {
                 return;
               }
               
-              animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData);
+              animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData, useColor);
             }, 100);
           }
           
@@ -437,6 +462,14 @@ function displayGalleryImages(screenshots) {
         bgToggleButton.textContent = isBlackBackground ? 'BLACK Background' : 'WHITE Background';
         bgToggleButton.classList.toggle('white', !isBlackBackground);
       }
+      
+      // Set the color mode to match the screenshot's color mode
+      if (screenshot.hasOwnProperty('colorMode')) {
+        isColorEnabled = !!screenshot.colorMode;
+        colorToggleButton.textContent = isColorEnabled ? 'COLOR Mode ON' : 'COLOR Mode OFF';
+        colorToggleButton.classList.toggle('color', isColorEnabled);
+      }
+      
       try {
         const response = await fetch(screenshot.imageUrl);
         const blob = await response.blob();
@@ -453,7 +486,7 @@ function displayGalleryImages(screenshots) {
 }
 
 // Function to animate noise in gallery items - matches the main scene animation
-function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseData) {
+function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseData, useColor = false) {
   if (!originalImageData || !bgColor || !staticNoiseData) return;
 
   const currentImageData = ctx.createImageData(originalImageData.width, originalImageData.height);
@@ -469,9 +502,22 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
     if (!isBackgroundColor(r, g, b, bgColor)) {
       // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
-      currentData[i] = value;
-      currentData[i + 1] = value;
-      currentData[i + 2] = value;
+      
+      if (useColor) {
+        // Color mode: Mix original colors with noise
+        const colorInfluence = 0.7; // How much original color bleeds through
+        const noiseInfluence = 1 - colorInfluence;
+        
+        currentData[i] = Math.floor(r * colorInfluence + value * noiseInfluence);
+        currentData[i + 1] = Math.floor(g * colorInfluence + value * noiseInfluence);
+        currentData[i + 2] = Math.floor(b * colorInfluence + value * noiseInfluence);
+      } else {
+        // B&W mode: Just use noise value for all channels
+        currentData[i] = value;
+        currentData[i + 1] = value;
+        currentData[i + 2] = value;
+      }
+      
       currentData[i + 3] = 255;
     } else {
       // Use the pre-generated static noise for background
