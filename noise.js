@@ -243,15 +243,16 @@ function displayGalleryImages(screenshots) {
       <div class="image-prompt">${screenshot.prompt}</div>
     `;
     
+    // Add to DOM first so it has dimensions
+    imagesGallery.appendChild(galleryItem);
+    
     const itemCanvas = galleryItem.querySelector('canvas');
     const itemCtx = itemCanvas.getContext('2d');
-    const resizeGalleryItemCanvas = () => {
-      const rect = galleryItem.getBoundingClientRect();
-      itemCanvas.width = rect.width;
-      itemCanvas.height = rect.width; // Keep aspect ratio 1:1
-    };
     
-    resizeGalleryItemCanvas();
+    // Set canvas size after the element is in the DOM
+    const rect = galleryItem.getBoundingClientRect();
+    itemCanvas.width = Math.max(1, rect.width); // Ensure minimum width of 1
+    itemCanvas.height = Math.max(1, rect.width); // Keep aspect ratio 1:1
     
     let isHovering = false;
     let frameToggle = false;
@@ -263,6 +264,13 @@ function displayGalleryImages(screenshots) {
     // Handle hover effect with image processing
     galleryItem.addEventListener('mouseenter', async () => {
       isHovering = true;
+      
+      // Make sure canvas dimensions are correct before processing
+      const currentRect = galleryItem.getBoundingClientRect();
+      if (itemCanvas.width !== currentRect.width || itemCanvas.height !== currentRect.width) {
+        itemCanvas.width = Math.max(1, currentRect.width);
+        itemCanvas.height = Math.max(1, currentRect.width);
+      }
       
       try {
         const response = await fetch(screenshot.imageUrl);
@@ -357,8 +365,6 @@ function displayGalleryImages(screenshots) {
         console.error('Error loading gallery image:', error);
       }
     });
-    
-    imagesGallery.appendChild(galleryItem);
   });
 }
 
@@ -370,8 +376,8 @@ window.addEventListener('resize', () => {
     const canvas = item.querySelector('canvas');
     if (canvas) {
       const rect = item.getBoundingClientRect();
-      canvas.width = rect.width;
-      canvas.height = rect.width; // Keep aspect ratio 1:1
+      canvas.width = Math.max(1, rect.width); // Ensure minimum width of 1
+      canvas.height = Math.max(1, rect.width); // Keep aspect ratio 1:1
     }
   });
 });
