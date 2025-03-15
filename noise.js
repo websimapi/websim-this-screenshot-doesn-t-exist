@@ -106,11 +106,20 @@ async function applyNoiseEffect(image) {
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const bgColor = detectBackgroundColor(imageData);
       
-      // Generate static noise for background areas
+      // Generate static noise ONCE for background areas
       const staticNoiseData = ctx.createImageData(canvas.width, canvas.height);
       const staticData = staticNoiseData.data;
+      
+      // Create a fixed noise pattern for background
+      const noisePattern = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0; i < noisePattern.length; i++) {
+        noisePattern[i] = getRandomPixel();
+      }
+      
+      // Apply the fixed noise pattern to background areas
       for (let i = 0; i < staticData.length; i += 4) {
-        const value = getRandomPixel();
+        const pixelIndex = Math.floor(i / 4);
+        const value = noisePattern[pixelIndex];
         staticData[i] = value;
         staticData[i + 1] = value;
         staticData[i + 2] = value;
@@ -152,18 +161,18 @@ function animateNoise() {
     const b = originalData[i + 2];
     
     if (!isBackgroundColor(r, g, b, bgColor)) {
-      // Apply animated black and white noise to non-background pixels
+      // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
-      currentData[i] = value;     // R
-      currentData[i + 1] = value; // G
-      currentData[i + 2] = value; // B
-      currentData[i + 3] = 255;   // A
+      currentData[i] = value;
+      currentData[i + 1] = value;
+      currentData[i + 2] = value;
+      currentData[i + 3] = 255;
     } else {
-      // Use static noise for background areas
-      currentData[i] = staticData[i];     // R
-      currentData[i + 1] = staticData[i + 1]; // G
-      currentData[i + 2] = staticData[i + 2]; // B
-      currentData[i + 3] = 0;   // A (transparent)
+      // Use the pre-generated static noise for background
+      currentData[i] = staticData[i];
+      currentData[i + 1] = staticData[i + 1];
+      currentData[i + 2] = staticData[i + 2];
+      currentData[i + 3] = 255;
     }
   }
   
