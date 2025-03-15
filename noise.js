@@ -258,22 +258,33 @@ function displayGalleryImages(screenshots) {
         img.crossOrigin = 'anonymous';
         
         img.onload = () => {
-          // Draw image on canvas
-          const scale = Math.min(itemCanvas.width / img.width, itemCanvas.height / img.height);
+          // Draw image on canvas but don't display it
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = itemCanvas.width;
+          tempCanvas.height = itemCanvas.height;
+          const tempCtx = tempCanvas.getContext('2d');
+          
+          const scale = Math.min(tempCanvas.width / img.width, tempCanvas.height / img.height);
           const width = img.width * scale;
           const height = img.height * scale;
-          const x = (itemCanvas.width - width) / 2;
-          const y = (itemCanvas.height - height) / 2;
+          const x = (tempCanvas.width - width) / 2;
+          const y = (tempCanvas.height - height) / 2;
           
-          itemCtx.clearRect(0, 0, itemCanvas.width, itemCanvas.height);
-          itemCtx.drawImage(img, x, y, width, height);
+          tempCtx.drawImage(img, x, y, width, height);
           
-          // Generate two frames of noise patterns
-          const frame1 = generateNoiseFrame(itemCtx, itemCanvas.width, itemCanvas.height);
-          const frame2 = generateNoiseFrame(itemCtx, itemCanvas.width, itemCanvas.height);
+          // Get image data to detect background
+          const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
+          const bgColor = detectBackgroundColor(imageData);
+          
+          // Generate two frames of noise patterns based on the image data
+          const frame1 = generateNoiseFrameFromImage(imageData, bgColor);
+          const frame2 = generateNoiseFrameFromImage(imageData, bgColor);
           
           // Start alternating between the two frames
           if (isHovering) {
+            // Apply first frame immediately
+            itemCtx.putImageData(frame1, 0, 0);
+            
             hoverInterval = setInterval(() => {
               if (!isHovering) {
                 clearInterval(hoverInterval);
@@ -321,8 +332,51 @@ function displayGalleryImages(screenshots) {
   });
 }
 
-// Generate a single noise frame for gallery items
+// Generate a noise frame based on image data
+function generateNoiseFrameFromImage(imageData, bgColor) {
+  const data = imageData.data;
+  const newImageData = new ImageData(
+    new Uint8ClampedArray(data.length), 
+    imageData.width, 
+    imageData.height
+  );
+  const newData = newImageData.data;
+  
+  // Cache for static background noise
+  const staticNoise = new Map();
+  
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    
+    if (!isBackgroundColor(r, g, b, bgColor)) {
+      // Dynamic noise for foreground
+      const value = getRandomPixel();
+      newData[i] = value;
+      newData[i + 1] = value;
+      newData[i + 2] = value;
+      newData[i + 3] = 255;
+    } else {
+      // Static noise for background
+      const pixelIndex = Math.floor(i / 4);
+      if (!staticNoise.has(pixelIndex)) {
+        staticNoise.set(pixelIndex, getRandomPixel());
+      }
+      const value = staticNoise.get(pixelIndex);
+      newData[i] = value;
+      newData[i + 1] = value;
+      newData[i + 2] = value;
+      newData[i + 3] = 255;
+    }
+  }
+  
+  return newImageData;
+}
+
+// Replace previous generateNoiseFrame function
 function generateNoiseFrame(itemCtx, width, height) {
+  // This function is now replaced by generateNoiseFrameFromImage
   const imageData = itemCtx.getImageData(0, 0, width, height);
   const data = imageData.data;
   const bgColor = detectBackgroundColor(imageData);
