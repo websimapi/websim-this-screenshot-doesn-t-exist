@@ -1,8 +1,41 @@
+let bgCanvas = document.getElementById('backgroundNoiseCanvas');
+let bgCtx = bgCanvas.getContext('2d');
+
+// Set background canvas size
+function resizeBackgroundCanvas() {
+  bgCanvas.width = window.innerWidth;
+  bgCanvas.height = window.innerHeight;
+}
+
+resizeBackgroundCanvas();
+window.addEventListener('resize', resizeBackgroundCanvas);
+
+// Generate static background noise
+function generateBackgroundNoise() {
+  const imageData = bgCtx.createImageData(bgCanvas.width, bgCanvas.height);
+  const data = imageData.data;
+  
+  for (let i = 0; i < data.length; i += 4) {
+    const value = getRandomPixel();
+    data[i] = value;     // R
+    data[i + 1] = value; // G
+    data[i + 2] = value; // B
+    data[i + 3] = 255;   // A
+  }
+  
+  bgCtx.putImageData(imageData, 0, 0);
+}
+
+// Generate background noise once at start
+generateBackgroundNoise();
+
 let canvas = document.getElementById('noiseCanvas');
 let ctx = canvas.getContext('2d');
 let generateButton = document.getElementById('generateButton');
 let promptInput = document.getElementById('promptInput');
 let loadingMessage = document.querySelector('.loading-message');
+let noiseSlider = document.getElementById('noiseSlider');
+let noiseThreshold = 0.85;
 
 // Set canvas size
 function resizeCanvas() {
@@ -11,86 +44,117 @@ function resizeCanvas() {
   canvas.height = container.offsetHeight;
 }
 
-// Initialize canvas size
 resizeCanvas();
 window.addEventListener('resize', resizeCanvas);
 
-// Generate random noise for a pixel
 function getRandomPixel() {
-  const value = Math.random() > 0.5 ? 255 : 0;
-  return [value, value, value, 255]; // RGBA
+  return Math.random() > 0.5 ? 255 : 0;
 }
 
-// Fill canvas with random noise
 function generateNoise() {
   const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imageData.data;
   
   for (let i = 0; i < data.length; i += 4) {
-    const pixel = getRandomPixel();
-    data[i] = pixel[0];     // R
-    data[i + 1] = pixel[1]; // G
-    data[i + 2] = pixel[2]; // B
-    data[i + 3] = pixel[3]; // A
+    const value = getRandomPixel();
+    data[i] = value;     // R
+    data[i + 1] = value; // G
+    data[i + 2] = value; // B
+    data[i + 3] = 255;   // A
   }
   
   ctx.putImageData(imageData, 0, 0);
 }
 
-// Apply noise effect to the generated image
-function applyNoiseEffect(image) {
+// Detect the most common color (likely background)
+function detectBackgroundColor(imageData) {
+  const colorMap = new Map();
+  const data = imageData.data;
+  
+  for (let i = 0; i < data.length; i += 4) {
+    const color = `${data[i]},${data[i + 1]},${data[i + 2]}`;
+    colorMap.set(color, (colorMap.get(color) || 0) + 1);
+  }
+  
+  let maxCount = 0;
+  let backgroundColor = '0,0,0';
+  
+  for (const [color, count] of colorMap.entries()) {
+    if (count > maxCount) {
+      maxCount = count;
+      backgroundColor = color;
+    }
+  }
+  
+  return backgroundColor.split(',').map(Number);
+}
+
+async function applyNoiseEffect(image) {
   return new Promise((resolve) => {
     const img = new Image();
+    img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
-      // Calculate aspect ratio preserving dimensions
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
       const x = (canvas.width - width) / 2;
       const y = (canvas.height - height) / 2;
 
-      // Draw the image
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, x, y, width, height);
       
-      // Apply noise effect
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const data = imageData.data;
+      const bgColor = detectBackgroundColor(imageData);
       
-      for (let i = 0; i < data.length; i += 4) {
-        if (Math.random() > 0.85) {
-          const noise = getRandomPixel();
-          data[i] = noise[0];
-          data[i + 1] = noise[1];
-          data[i + 2] = noise[2];
-        }
-      }
+      window.originalImageData = imageData;
+      window.backgroundColor = bgColor;
       
-      ctx.putImageData(imageData, 0, 0);
       resolve();
     };
     img.src = image;
   });
 }
 
-// Continuously animate noise
+function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
+  return Math.abs(r - bgColor[0]) < tolerance &&
+         Math.abs(g - bgColor[1]) < tolerance &&
+         Math.abs(b - bgColor[2]) < tolerance;
+}
+
 function animateNoise() {
-  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const data = imageData.data;
+  if (!window.originalImageData || !window.backgroundColor) {
+    generateNoise();
+    requestAnimationFrame(animateNoise);
+    return;
+  }
+
+  const currentImageData = ctx.createImageData(canvas.width, canvas.height);
+  const currentData = currentImageData.data;
+  const originalData = window.originalImageData.data;
+  const bgColor = window.backgroundColor;
   
-  for (let i = 0; i < data.length; i += 4) {
-    if (Math.random() > 0.85) {
-      const noise = getRandomPixel();
-      data[i] = noise[0];
-      data[i + 1] = noise[1];
-      data[i + 2] = noise[2];
+  for (let i = 0; i < currentData.length; i += 4) {
+    const r = originalData[i];
+    const g = originalData[i + 1];
+    const b = originalData[i + 2];
+    
+    if (!isBackgroundColor(r, g, b, bgColor)) {
+      // Apply black and white noise to non-background pixels
+      const value = getRandomPixel();
+      currentData[i] = value;     // R
+      currentData[i + 1] = value; // G
+      currentData[i + 2] = value; // B
+      currentData[i + 3] = 255;   // A
+    } else {
+      // Make background transparent
+      currentData[i + 3] = 0;
     }
   }
   
-  ctx.putImageData(imageData, 0, 0);
+  ctx.putImageData(currentImageData, 0, 0);
   requestAnimationFrame(animateNoise);
 }
 
-// Handle image generation
 async function generateImage() {
   const prompt = promptInput.value.trim();
   if (!prompt) return;
@@ -105,14 +169,12 @@ async function generateImage() {
       height: 1024,
     });
 
-    // Create a local blob URL from the remote image
     const response = await fetch(result.url);
     const blob = await response.blob();
     const localUrl = URL.createObjectURL(blob);
 
     await applyNoiseEffect(localUrl);
-    animateNoise(); // Start continuous noise animation
-
+    
     // Clean up the object URL after we're done
     URL.revokeObjectURL(localUrl);
   } catch (error) {
@@ -129,6 +191,10 @@ promptInput.addEventListener('keypress', (e) => {
   if (e.key === 'Enter') {
     generateImage();
   }
+});
+noiseSlider.addEventListener('input', (e) => {
+  // Convert slider value (0-100) to threshold (0.5-1.0)
+  noiseThreshold = 0.5 + (Number(e.target.value) / 100) * 0.5;
 });
 
 // Initial noise generation
