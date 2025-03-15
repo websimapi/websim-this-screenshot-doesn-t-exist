@@ -142,25 +142,64 @@ function generateNoise() {
 
 // Detect the most common color (likely background)
 function detectBackgroundColor(imageData) {
-  const colorMap = new Map();
   const data = imageData.data;
+  const width = imageData.width;
+  const height = imageData.height;
   
-  for (let i = 0; i < data.length; i += 4) {
-    const color = `${data[i]},${data[i + 1]},${data[i + 2]}`;
-    colorMap.set(color, (colorMap.get(color) || 0) + 1);
-  }
+  // Sample points from the border (likely background) to determine background color
+  const samples = [];
+  const sampleSize = Math.min(100, width * 2 + height * 2); // Limit sample size
   
-  let maxCount = 0;
-  let backgroundColor = '0,0,0';
-  
-  for (const [color, count] of colorMap.entries()) {
-    if (count > maxCount) {
-      maxCount = count;
-      backgroundColor = color;
+  // Sample the border pixels (top, bottom, left, right edges)
+  for (let i = 0; i < sampleSize; i++) {
+    let x, y;
+    if (i < width) {
+      // Top edge
+      x = i;
+      y = 0;
+    } else if (i < width * 2) {
+      // Bottom edge
+      x = i - width;
+      y = height - 1;
+    } else if (i < width * 2 + height) {
+      // Left edge
+      x = 0;
+      y = i - width * 2;
+    } else {
+      // Right edge
+      x = width - 1;
+      y = i - width * 2 - height;
     }
+    
+    const pixelIndex = (y * width + x) * 4;
+    samples.push({
+      r: data[pixelIndex],
+      g: data[pixelIndex + 1], 
+      b: data[pixelIndex + 2]
+    });
   }
   
-  return backgroundColor.split(',').map(Number);
+  // Calculate average of the samples
+  let rSum = 0, gSum = 0, bSum = 0;
+  samples.forEach(color => {
+    rSum += color.r;
+    gSum += color.g;
+    bSum += color.b;
+  });
+  
+  const avgColor = [
+    Math.round(rSum / samples.length),
+    Math.round(gSum / samples.length),
+    Math.round(bSum / samples.length)
+  ];
+  
+  return avgColor;
+}
+
+function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
+  return Math.abs(r - bgColor[0]) < tolerance &&
+         Math.abs(g - bgColor[1]) < tolerance &&
+         Math.abs(b - bgColor[2]) < tolerance;
 }
 
 async function applyNoiseEffect(image) {
@@ -178,7 +217,85 @@ async function applyNoiseEffect(image) {
       ctx.drawImage(img, x, y, width, height);
       
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imageData.data;
+      
+      // Detect edges using a more sophisticated algorithm adapted to the selected background
       const bgColor = detectBackgroundColor(imageData);
+      
+      // Apply expected background color based on user selection
+      // This will help ensure we detect the right edges when user specifies black or white
+      let expectedBgColor;
+      if (isBlackBackground) {
+        expectedBgColor = [0, 0, 0]; // Expected black
+      } else {
+        expectedBgColor = [255, 255, 255]; // Expected white
+      }
+      
+      // Create a background mask
+      const backgroundMask = new Uint8Array(canvas.width * canvas.height);
+      const width4 = canvas.width * 4;
+      
+      // First pass: mark definite background pixels but leave some for noise
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          const i = (y * canvas.width + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          
+          // Check if color is close to the expected background
+          const isCloseToExpectedBg = 
+              Math.abs(r - expectedBgColor[0]) < 30 &&
+              Math.abs(g - expectedBgColor[1]) < 30 &&
+              Math.abs(b - expectedBgColor[2]) < 30;
+          
+          // Check if color is close to the detected background
+          const isCloseToDetectedBg = 
+              Math.abs(r - bgColor[0]) < 30 &&
+              Math.abs(g - bgColor[1]) < 30 &&
+              Math.abs(b - bgColor[2]) < 30;
+          
+          // Mark as background if either condition is true, but randomly keep some background pixels for noise effect
+          backgroundMask[y * canvas.width + x] = ((isCloseToExpectedBg || isCloseToDetectedBg) && Math.random() > 0.3) ? 1 : 0;
+        }
+      }
+      
+      // Second pass: edge detection refinement using Sobel-like approach
+      const edgeMask = new Uint8Array(canvas.width * canvas.height);
+      const threshold = 30; // Edge detection threshold
+      
+      for (let y = 1; y < canvas.height - 1; y++) {
+        for (let x = 1; x < canvas.width - 1; x++) {
+          const idx = y * canvas.width + x;
+          
+          // Don't skip background pixels now, we want some noise in the background
+          
+          // Get intensity of current pixel
+          const i = idx * 4;
+          const intensity = (data[i] + data[i + 1] + data[i + 2]) / 3;
+          
+          // Check neighbors (simplified Sobel approach)
+          const left = ((data[i - 4] + data[i - 3] + data[i - 2]) / 3);
+          const right = ((data[i + 4] + data[i + 3] + data[i + 2]) / 3);
+          const top = ((data[i - width4] + data[i - width4 + 1] + data[i - width4 + 2]) / 3);
+          const bottom = ((data[i + width4] + data[i + width4 + 1] + data[i + width4 + 2]) / 3);
+          
+          // Calculate gradient magnitude (simplified)
+          const gx = Math.abs(right - left);
+          const gy = Math.abs(bottom - top);
+          const g = Math.sqrt(gx * gx + gy * gy);
+          
+          // Mark edges
+          edgeMask[idx] = g > threshold ? 1 : 0;
+        }
+      }
+      
+      // Final pass: combine masks for better background with noise
+      const finalMask = new Uint8Array(canvas.width * canvas.height);
+      for (let i = 0; i < finalMask.length; i++) {
+        // Mark as foreground if not background or possibly an edge, or randomly to create noise pattern
+        finalMask[i] = (backgroundMask[i] === 0 || edgeMask[i] === 1 || Math.random() < 0.15) ? 1 : 0;
+      }
       
       // Generate static noise ONCE for background areas
       const staticNoiseData = ctx.createImageData(canvas.width, canvas.height);
@@ -190,17 +307,8 @@ async function applyNoiseEffect(image) {
         noisePattern[i] = getRandomPixel();
       }
       
-      // Apply the fixed noise pattern to background areas
-      for (let i = 0; i < staticData.length; i += 4) {
-        const pixelIndex = Math.floor(i / 4);
-        const value = noisePattern[pixelIndex];
-        staticData[i] = value;
-        staticData[i + 1] = value;
-        staticData[i + 2] = value;
-        staticData[i + 3] = 255;
-      }
-      
       window.originalImageData = imageData;
+      window.backgroundMask = finalMask; // Store mask for animation
       window.backgroundColor = bgColor;
       window.staticNoiseData = staticNoiseData;
       
@@ -208,12 +316,6 @@ async function applyNoiseEffect(image) {
     };
     img.src = image;
   });
-}
-
-function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
-  return Math.abs(r - bgColor[0]) < tolerance &&
-         Math.abs(g - bgColor[1]) < tolerance &&
-         Math.abs(b - bgColor[2]) < tolerance;
 }
 
 function animateNoise() {
@@ -241,14 +343,15 @@ function animateNoise() {
   const currentData = currentImageData.data;
   const originalData = window.originalImageData.data;
   const staticData = window.staticNoiseData.data;
-  const bgColor = window.backgroundColor;
+  const mask = window.backgroundMask;
   
   for (let i = 0; i < currentData.length; i += 4) {
+    const pixelIndex = Math.floor(i / 4);
     const r = originalData[i];
     const g = originalData[i + 1];
     const b = originalData[i + 2];
     
-    if (!isBackgroundColor(r, g, b, bgColor)) {
+    if (mask[pixelIndex] === 1) { // Foreground pixel
       // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
       
@@ -532,32 +635,62 @@ function displayGalleryImages(screenshots) {
 function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseData, useColor = false) {
   if (!originalImageData || !bgColor || !staticNoiseData) return;
 
-  const currentImageData = ctx.createImageData(originalImageData.width, originalImageData.height);
+  const width = originalImageData.width;
+  const height = originalImageData.height;
+  const currentImageData = ctx.createImageData(width, height);
   const currentData = currentImageData.data;
   const originalData = originalImageData.data;
   const staticData = staticNoiseData.data;
+  
+  // Create a mask for this gallery item similar to main canvas
+  const mask = new Uint8Array(width * height);
+  const expectedBgColor = isBlackBackground ? [0, 0, 0] : [255, 255, 255];
+  
+  // First pass: create background mask
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const r = originalData[i];
+      const g = originalData[i + 1];
+      const b = originalData[i + 2];
+      
+      // Check if color is close to expected or detected background
+      const isCloseToExpectedBg = 
+          Math.abs(r - expectedBgColor[0]) < 30 &&
+          Math.abs(g - expectedBgColor[1]) < 30 &&
+          Math.abs(b - expectedBgColor[2]) < 30;
+      
+      const isCloseToDetectedBg = 
+          Math.abs(r - bgColor[0]) < 30 &&
+          Math.abs(g - bgColor[1]) < 30 &&
+          Math.abs(b - bgColor[2]) < 30;
+      
+      mask[y * width + x] = (isCloseToExpectedBg || isCloseToDetectedBg) ? 0 : 1;
+    }
+  }
   
   // Use a local ball position for gallery items
   let localBallX, localBallY;
   if (useColor) {
     // Scale the ball position relative to this canvas size
-    localBallX = (colorBallX / canvas.width) * originalImageData.width;
-    localBallY = (colorBallY / canvas.height) * originalImageData.height;
+    localBallX = (colorBallX / canvas.width) * width;
+    localBallY = (colorBallY / canvas.height) * height;
   }
   
   for (let i = 0; i < currentData.length; i += 4) {
+    const pixelIndex = Math.floor(i / 4);
     const r = originalData[i];
     const g = originalData[i + 1];
     const b = originalData[i + 2];
     
-    if (!isBackgroundColor(r, g, b, bgColor)) {
+    if (mask[pixelIndex] === 1) { // Foreground pixel
       // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
       
       if (useColor) {
         // Calculate pixel position
-        const pixelX = (i / 4) % originalImageData.width;
-        const pixelY = Math.floor((i / 4) / originalImageData.width);
+        const pixelX = (i / 4) % width;
+        const pixelY = Math.floor((i / 4) / width);
         
         // Calculate distance from color ball center
         const distance = Math.sqrt(
@@ -566,7 +699,7 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
         );
         
         // Scale the radius relative to this canvas size
-        const scaledRadius = (colorBallRadius / canvas.width) * originalImageData.width;
+        const scaledRadius = (colorBallRadius / canvas.width) * width;
         
         // Apply color based on distance from color ball
         if (distance < scaledRadius) {
@@ -699,7 +832,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 120; 
+    const framesCount = 240; // More frames for smoother animation 
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -712,10 +845,14 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 3; 
-    let gifColorBallVelocityY = colorBallVelocityY * 3;
+    let gifColorBallVelocityX = colorBallVelocityX * 5; // Make it faster
+    let gifColorBallVelocityY = colorBallVelocityY * 5;
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
+    
+    const originalData = window.originalImageData.data;
+    const staticData = window.staticNoiseData.data;
+    const mask = window.backgroundMask;
     
     for (let frameNum = 0; frameNum < framesCount; frameNum++) {
         // Update color ball position for smooth animation with faster speed
@@ -733,18 +870,16 @@ async function generateAndDownloadGif() {
         }
 
         // Create a frame with current noise pattern and color ball position
-        const currentImageData = ctx.createImageData(canvas.width, canvas.height);
+        const currentImageData = tempCtx.createImageData(canvas.width, canvas.height);
         const currentData = currentImageData.data;
-        const originalData = window.originalImageData.data;
-        const staticData = window.staticNoiseData.data;
-        const bgColor = window.backgroundColor;
         
         for (let i = 0; i < currentData.length; i += 4) {
+            const pixelIndex = Math.floor(i / 4);
             const r = originalData[i];
             const g = originalData[i + 1];
             const b = originalData[i + 2];
             
-            if (!isBackgroundColor(r, g, b, bgColor)) {
+            if (mask[pixelIndex] === 1) { // Foreground pixel
                 // Animate foreground pixels with dynamic noise
                 const value = getRandomPixel();
                 
@@ -798,7 +933,7 @@ async function generateAndDownloadGif() {
         
         // Add frame to GIF
         gif.addFrame(tempCanvas, {
-            delay: 50, 
+            delay: 30, // Faster animation (about 33 fps)
             copy: true
         });
     }
