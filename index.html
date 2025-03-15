@@ -11,19 +11,13 @@
       <input type="text" id="promptInput" placeholder="Describe an image that doesn't exist...">
       <button id="generateButton">Generate</button>
     </div>
-    <div class="settings-container">
-      <div class="slider-container">
-        <label for="noiseSlider">Image Clarity:</label>
-        <input type="range" id="noiseSlider" min="0" max="100" value="30">
-      </div>
-    </div>
     <div class="loading-message" style="display: none;">Generating your non-existent screenshot...</div>
     <div class="canvas-container">
       <canvas id="noiseCanvas"></canvas>
     </div>
     <div class="gallery">
-      <h2>Recently Generated Images</h2>
-      <div class="gallery-grid" id="imageGallery"></div>
+      <h2>Recent Generations</h2>
+      <div class="gallery-grid" id="galleryGrid"></div>
     </div>
   </div>
   <script type="module" src="noise.js"></script>

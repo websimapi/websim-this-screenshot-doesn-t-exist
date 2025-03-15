@@ -1,6 +1,3 @@
-const room = new WebsimSocket();
-let selectedImage = null;
-
 let bgCanvas = document.getElementById('backgroundNoiseCanvas');
 let bgCtx = bgCanvas.getContext('2d');
 
@@ -183,6 +180,9 @@ function animateNoise() {
   requestAnimationFrame(animateNoise);
 }
 
+// Add database integration
+const room = new WebsimSocket();
+
 async function generateImage() {
   const prompt = promptInput.value.trim();
   if (!prompt) return;
@@ -200,7 +200,7 @@ async function generateImage() {
     // Store the generated image in the database
     await room.collection('generated_images').create({
       prompt: prompt,
-      imageUrl: result.url,
+      url: result.url
     });
 
     const response = await fetch(result.url);
@@ -209,7 +209,6 @@ async function generateImage() {
 
     await applyNoiseEffect(localUrl);
     
-    // Clean up the object URL after we're done
     URL.revokeObjectURL(localUrl);
   } catch (error) {
     console.error('Error generating image:', error);
@@ -219,40 +218,67 @@ async function generateImage() {
   }
 }
 
-function renderGallery(images) {
-  const gallery = document.getElementById('imageGallery');
-  gallery.innerHTML = '';
+// Gallery rendering
+function createGalleryItem(imageData) {
+  const item = document.createElement('div');
+  item.className = 'gallery-item';
   
-  images.forEach(image => {
-    const item = document.createElement('div');
-    item.className = 'gallery-item';
+  const canvas = document.createElement('canvas');
+  canvas.className = 'gallery-canvas';
+  item.appendChild(canvas);
+  
+  const prompt = document.createElement('div');
+  prompt.className = 'gallery-prompt';
+  prompt.textContent = imageData.prompt;
+  item.appendChild(prompt);
+
+  // Set up the noise effect for this gallery item
+  const ctx = canvas.getContext('2d');
+  canvas.width = 200;
+  canvas.height = 200;
+
+  function generateStaticNoise() {
+    const imageData = ctx.createImageData(canvas.width, canvas.height);
+    const data = imageData.data;
     
-    const img = document.createElement('img');
-    img.src = image.imageUrl;
-    img.alt = image.prompt;
+    for (let i = 0; i < data.length; i += 4) {
+      const value = getRandomPixel();
+      data[i] = value;
+      data[i + 1] = value;
+      data[i + 2] = value;
+      data[i + 3] = 255;
+    }
     
-    const prompt = document.createElement('div');
-    prompt.className = 'prompt';
-    prompt.textContent = image.prompt;
-    
-    item.appendChild(img);
-    item.appendChild(prompt);
-    
-    item.addEventListener('click', async () => {
-      await applyNoiseEffect(image.imageUrl);
-    });
-    
-    gallery.appendChild(item);
+    return imageData;
+  }
+
+  const staticNoise = generateStaticNoise();
+  ctx.putImageData(staticNoise, 0, 0);
+
+  return item;
+}
+
+function updateGallery() {
+  const galleryGrid = document.getElementById('galleryGrid');
+  galleryGrid.innerHTML = '';
+  
+  const images = room.collection('generated_images').getList();
+  images.forEach(imageData => {
+    const item = createGalleryItem(imageData);
+    galleryGrid.appendChild(item);
   });
 }
 
-room.collection('generated_images').subscribe((images) => {
-  // Sort images by creation date, newest first
-  const sortedImages = [...images].sort((a, b) => 
-    new Date(b.created_at) - new Date(a.created_at)
-  );
-  renderGallery(sortedImages);
+// Subscribe to database changes
+room.collection('generated_images').subscribe(() => {
+  updateGallery();
 });
+
+// Initial gallery load
+updateGallery();
+
+// Remove slider event listener
+noiseSlider.removeEventListener('input', () => {});
 
 // Event listeners
 generateButton.addEventListener('click', generateImage);
@@ -260,10 +286,6 @@ promptInput.addEventListener('keypress', (e) => {
   if (e.key === 'Enter') {
     generateImage();
   }
-});
-noiseSlider.addEventListener('input', (e) => {
-  // Convert slider value (0-100) to threshold (0.5-1.0)
-  noiseThreshold = 0.5 + (Number(e.target.value) / 100) * 0.5;
 });
 
 // Initial noise generation
