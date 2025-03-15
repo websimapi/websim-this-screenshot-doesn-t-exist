@@ -303,6 +303,18 @@ function displayGalleryImages(screenshots) {
     itemCanvas.height = containerHeight;
     const itemCtx = itemCanvas.getContext('2d');
     
+    // Fill with initial static noise to prevent showing the original image
+    const initialNoiseData = itemCtx.createImageData(itemCanvas.width, itemCanvas.height);
+    const noiseData = initialNoiseData.data;
+    for (let i = 0; i < noiseData.length; i += 4) {
+      const value = getRandomPixel();
+      noiseData[i] = value;     // R
+      noiseData[i + 1] = value; // G
+      noiseData[i + 2] = value; // B
+      noiseData[i + 3] = 255;   // A
+    }
+    itemCtx.putImageData(initialNoiseData, 0, 0);
+    
     let isHovering = false;
     let frameToggle = false;
     let hoverInterval = null;
@@ -323,10 +335,22 @@ function displayGalleryImages(screenshots) {
         img.crossOrigin = 'anonymous';
         
         img.onload = () => {
+          // Only process if still hovering
+          if (!isHovering) {
+            URL.revokeObjectURL(localUrl);
+            return;
+          }
+          
           // Clear any existing animation
           if (hoverInterval) {
             clearInterval(hoverInterval);
           }
+          
+          // Create a temporary canvas to process the image without displaying it
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = itemCanvas.width;
+          tempCanvas.height = itemCanvas.height;
+          const tempCtx = tempCanvas.getContext('2d');
           
           // Draw the image and process it
           const scale = Math.min(itemCanvas.width / img.width, itemCanvas.height / img.height);
@@ -335,19 +359,19 @@ function displayGalleryImages(screenshots) {
           const x = (itemCanvas.width - width) / 2;
           const y = (itemCanvas.height - height) / 2;
           
-          itemCtx.clearRect(0, 0, itemCanvas.width, itemCanvas.height);
-          itemCtx.drawImage(img, x, y, width, height);
+          tempCtx.clearRect(0, 0, tempCanvas.width, tempCanvas.height);
+          tempCtx.drawImage(img, x, y, width, height);
           
           // Get image data and detect background
-          originalImageData = itemCtx.getImageData(0, 0, itemCanvas.width, itemCanvas.height);
+          originalImageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
           backgroundColor = detectBackgroundColor(originalImageData);
           
           // Generate static noise pattern for background areas
-          staticNoiseData = itemCtx.createImageData(itemCanvas.width, itemCanvas.height);
+          staticNoiseData = tempCtx.createImageData(tempCanvas.width, tempCanvas.height);
           const staticData = staticNoiseData.data;
           
           // Create a fixed noise pattern for background
-          const noisePattern = new Uint8Array(itemCanvas.width * itemCanvas.height);
+          const noisePattern = new Uint8Array(tempCanvas.width * tempCanvas.height);
           for (let i = 0; i < noisePattern.length; i++) {
             noisePattern[i] = getRandomPixel();
           }
@@ -362,7 +386,7 @@ function displayGalleryImages(screenshots) {
             staticData[i + 3] = 255;
           }
           
-          // Start animation if still hovering
+          // Start animation if still hovering - apply noise filter immediately
           if (isHovering) {
             animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData);
             
@@ -391,8 +415,18 @@ function displayGalleryImages(screenshots) {
         clearInterval(hoverInterval);
         hoverInterval = null;
       }
-      // Clear canvas when not hovering
-      itemCtx.clearRect(0, 0, itemCanvas.width, itemCanvas.height);
+      
+      // Reset to static noise when not hovering
+      const resetNoiseData = itemCtx.createImageData(itemCanvas.width, itemCanvas.height);
+      const resetData = resetNoiseData.data;
+      for (let i = 0; i < resetData.length; i += 4) {
+        const value = getRandomPixel();
+        resetData[i] = value;
+        resetData[i + 1] = value;
+        resetData[i + 2] = value;
+        resetData[i + 3] = 255;
+      }
+      itemCtx.putImageData(resetNoiseData, 0, 0);
     });
     
     galleryItem.addEventListener('click', async () => {
