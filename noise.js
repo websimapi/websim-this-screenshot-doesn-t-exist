@@ -699,7 +699,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 60; 
+    const framesCount = 120; 
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -712,8 +712,8 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    const gifColorBallVelocityX = colorBallVelocityX * 2;
-    const gifColorBallVelocityY = colorBallVelocityY * 2;
+    let gifColorBallVelocityX = colorBallVelocityX * 3; 
+    let gifColorBallVelocityY = colorBallVelocityY * 3;
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
     
