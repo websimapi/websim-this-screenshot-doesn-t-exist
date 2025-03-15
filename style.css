@@ -66,6 +66,23 @@ h1 {
   box-shadow: 0 0 10px rgba(255,255,255,0.3);
 }
 
+#bgToggleButton {
+  padding: 15px;
+  font-size: 16px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.1);
+  color: white;
+  cursor: pointer;
+  transition: background 0.3s ease;
+  min-width: 150px;
+}
+
+#bgToggleButton.white {
+  background: rgba(255,255,255,0.8);
+  color: black;
+}
+
 #generateButton {
   padding: 15px 30px;
   font-size: 16px;

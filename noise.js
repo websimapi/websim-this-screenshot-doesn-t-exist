@@ -35,9 +35,18 @@ let canvas = document.getElementById('noiseCanvas');
 let ctx = canvas.getContext('2d');
 let generateButton = document.getElementById('generateButton');
 let promptInput = document.getElementById('promptInput');
+let bgToggleButton = document.getElementById('bgToggleButton');
 let loadingMessage = document.querySelector('.loading-message');
 let imagesGallery = document.getElementById('imagesGallery');
 let noiseThreshold = 0.85;
+let isBlackBackground = true; // Default to black background
+
+// Toggle background color
+bgToggleButton.addEventListener('click', () => {
+  isBlackBackground = !isBlackBackground;
+  bgToggleButton.textContent = isBlackBackground ? 'BLACK Background' : 'WHITE Background';
+  bgToggleButton.classList.toggle('white', !isBlackBackground);
+});
 
 // Set canvas size
 function resizeCanvas() {
@@ -233,8 +242,12 @@ function animateNoise() {
 const room = new WebsimSocket();
 
 async function generateImage() {
-  const prompt = promptInput.value.trim();
+  let prompt = promptInput.value.trim();
   if (!prompt) return;
+
+  // Append background color to the prompt
+  const bgText = isBlackBackground ? "black background" : "white background";
+  prompt = `${prompt}, ${bgText}`;
 
   generateButton.disabled = true;
   loadingMessage.style.display = 'block';
@@ -252,10 +265,11 @@ async function generateImage() {
 
     await applyNoiseEffect(localUrl);
     
-    // Save image to multiplayer database
+    // Save image to multiplayer database with the full prompt including background
     await room.collection('screenshots').create({
-      prompt: prompt,
-      imageUrl: result.url
+      prompt: promptInput.value.trim(), // Save original prompt without background text
+      imageUrl: result.url,
+      backgroundType: isBlackBackground ? 'black' : 'white'
     });
     
     // Clean up the object URL after we're done
@@ -383,6 +397,12 @@ function displayGalleryImages(screenshots) {
     
     galleryItem.addEventListener('click', async () => {
       promptInput.value = screenshot.prompt;
+      // Set the background toggle to match the screenshot's background
+      if (screenshot.backgroundType) {
+        isBlackBackground = screenshot.backgroundType === 'black';
+        bgToggleButton.textContent = isBlackBackground ? 'BLACK Background' : 'WHITE Background';
+        bgToggleButton.classList.toggle('white', !isBlackBackground);
+      }
       try {
         const response = await fetch(screenshot.imageUrl);
         const blob = await response.blob();
