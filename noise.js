@@ -229,23 +229,23 @@ function displayGalleryImages(screenshots) {
     
     // Create placeholder with prompt text
     galleryItem.innerHTML = `
-      <div class="placeholder"></div>
+      <canvas></canvas>
       <div class="image-prompt">${screenshot.prompt}</div>
     `;
     
-    const placeholder = galleryItem.querySelector('.placeholder');
-    let isHovering = false;
-    let frameToggle = false;
-    let hoverInterval = null;
-    
-    // Create separate canvas for this gallery item
-    const itemCanvas = document.createElement('canvas');
+    const itemCanvas = galleryItem.querySelector('canvas');
     itemCanvas.width = 150;
     itemCanvas.height = 150;
     const itemCtx = itemCanvas.getContext('2d');
-    placeholder.appendChild(itemCanvas);
     
-    // Handle hover effect with two alternating frames
+    let isHovering = false;
+    let frameToggle = false;
+    let hoverInterval = null;
+    let originalImageData = null;
+    let backgroundColor = null;
+    let staticNoiseData = null;
+    
+    // Handle hover effect with image processing
     galleryItem.addEventListener('mouseenter', async () => {
       isHovering = true;
       
@@ -258,32 +258,48 @@ function displayGalleryImages(screenshots) {
         img.crossOrigin = 'anonymous';
         
         img.onload = () => {
-          // Draw image on canvas but don't display it
-          const tempCanvas = document.createElement('canvas');
-          tempCanvas.width = itemCanvas.width;
-          tempCanvas.height = itemCanvas.height;
-          const tempCtx = tempCanvas.getContext('2d');
+          // Clear any existing animation
+          if (hoverInterval) {
+            clearInterval(hoverInterval);
+          }
           
-          const scale = Math.min(tempCanvas.width / img.width, tempCanvas.height / img.height);
+          // Draw the image and process it
+          const scale = Math.min(itemCanvas.width / img.width, itemCanvas.height / img.height);
           const width = img.width * scale;
           const height = img.height * scale;
-          const x = (tempCanvas.width - width) / 2;
-          const y = (tempCanvas.height - height) / 2;
+          const x = (itemCanvas.width - width) / 2;
+          const y = (itemCanvas.height - height) / 2;
           
-          tempCtx.drawImage(img, x, y, width, height);
+          itemCtx.clearRect(0, 0, itemCanvas.width, itemCanvas.height);
+          itemCtx.drawImage(img, x, y, width, height);
           
-          // Get image data to detect background
-          const imageData = tempCtx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
-          const bgColor = detectBackgroundColor(imageData);
+          // Get image data and detect background
+          originalImageData = itemCtx.getImageData(0, 0, itemCanvas.width, itemCanvas.height);
+          backgroundColor = detectBackgroundColor(originalImageData);
           
-          // Generate two frames of noise patterns based on the image data
-          const frame1 = generateNoiseFrameFromImage(imageData, bgColor);
-          const frame2 = generateNoiseFrameFromImage(imageData, bgColor);
+          // Generate static noise pattern for background areas
+          staticNoiseData = itemCtx.createImageData(itemCanvas.width, itemCanvas.height);
+          const staticData = staticNoiseData.data;
           
-          // Start alternating between the two frames
+          // Create a fixed noise pattern for background
+          const noisePattern = new Uint8Array(itemCanvas.width * itemCanvas.height);
+          for (let i = 0; i < noisePattern.length; i++) {
+            noisePattern[i] = getRandomPixel();
+          }
+          
+          // Apply the fixed noise pattern
+          for (let i = 0; i < staticData.length; i += 4) {
+            const pixelIndex = Math.floor(i / 4);
+            const value = noisePattern[pixelIndex];
+            staticData[i] = value;
+            staticData[i + 1] = value;
+            staticData[i + 2] = value;
+            staticData[i + 3] = 255;
+          }
+          
+          // Start animation if still hovering
           if (isHovering) {
-            // Apply first frame immediately
-            itemCtx.putImageData(frame1, 0, 0);
+            animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData);
             
             hoverInterval = setInterval(() => {
               if (!isHovering) {
@@ -291,9 +307,8 @@ function displayGalleryImages(screenshots) {
                 return;
               }
               
-              frameToggle = !frameToggle;
-              itemCtx.putImageData(frameToggle ? frame1 : frame2, 0, 0);
-            }, 300);
+              animateGalleryItemNoise(itemCtx, originalImageData, backgroundColor, staticNoiseData);
+            }, 100);
           }
           
           URL.revokeObjectURL(localUrl);
@@ -332,78 +347,37 @@ function displayGalleryImages(screenshots) {
   });
 }
 
-// Generate a noise frame based on image data
-function generateNoiseFrameFromImage(imageData, bgColor) {
-  const data = imageData.data;
-  const newImageData = new ImageData(
-    new Uint8ClampedArray(data.length), 
-    imageData.width, 
-    imageData.height
-  );
-  const newData = newImageData.data;
-  
-  // Cache for static background noise
-  const staticNoise = new Map();
-  
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    
-    if (!isBackgroundColor(r, g, b, bgColor)) {
-      // Dynamic noise for foreground
-      const value = getRandomPixel();
-      newData[i] = value;
-      newData[i + 1] = value;
-      newData[i + 2] = value;
-      newData[i + 3] = 255;
-    } else {
-      // Static noise for background
-      const pixelIndex = Math.floor(i / 4);
-      if (!staticNoise.has(pixelIndex)) {
-        staticNoise.set(pixelIndex, getRandomPixel());
-      }
-      const value = staticNoise.get(pixelIndex);
-      newData[i] = value;
-      newData[i + 1] = value;
-      newData[i + 2] = value;
-      newData[i + 3] = 255;
-    }
-  }
-  
-  return newImageData;
-}
+// Function to animate noise in gallery items - matches the main scene animation
+function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseData) {
+  if (!originalImageData || !bgColor || !staticNoiseData) return;
 
-// Replace previous generateNoiseFrame function
-function generateNoiseFrame(itemCtx, width, height) {
-  // This function is now replaced by generateNoiseFrameFromImage
-  const imageData = itemCtx.getImageData(0, 0, width, height);
-  const data = imageData.data;
-  const bgColor = detectBackgroundColor(imageData);
+  const currentImageData = ctx.createImageData(originalImageData.width, originalImageData.height);
+  const currentData = currentImageData.data;
+  const originalData = originalImageData.data;
+  const staticData = staticNoiseData.data;
   
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
+  for (let i = 0; i < currentData.length; i += 4) {
+    const r = originalData[i];
+    const g = originalData[i + 1];
+    const b = originalData[i + 2];
     
     if (!isBackgroundColor(r, g, b, bgColor)) {
-      // Apply noise to foreground pixels
+      // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
-      data[i] = value;
-      data[i + 1] = value;
-      data[i + 2] = value;
-      data[i + 3] = 255;
+      currentData[i] = value;
+      currentData[i + 1] = value;
+      currentData[i + 2] = value;
+      currentData[i + 3] = 255;
     } else {
-      // Apply static noise to background pixels
-      const value = getRandomPixel();
-      data[i] = value;
-      data[i + 1] = value;
-      data[i + 2] = value;
-      data[i + 3] = 255;
+      // Use the pre-generated static noise for background
+      currentData[i] = staticData[i];
+      currentData[i + 1] = staticData[i + 1];
+      currentData[i + 2] = staticData[i + 2];
+      currentData[i + 3] = 255;
     }
   }
   
-  return imageData;
+  ctx.putImageData(currentImageData, 0, 0);
 }
 
 // Subscribe to database changes
