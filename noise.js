@@ -2,20 +2,44 @@ let room = new WebsimSocket();
 
 // Wrap initialization code in DOMContentLoaded
 document.addEventListener('DOMContentLoaded', () => {
-  let bgCanvas = document.getElementById('backgroundNoiseCanvas');
-  let bgCtx = bgCanvas.getContext('2d');
-  let canvas = document.getElementById('noiseCanvas');
-  let ctx = canvas.getContext('2d');
-  let generateButton = document.getElementById('generateButton');
-  let promptInput = document.getElementById('promptInput');
-  let loadingMessage = document.querySelector('.loading-message');
-  let noiseSlider = document.getElementById('noiseSlider');
-  let noiseThreshold = 0.85;
+  // Get DOM elements
+  const elementsToFind = {
+    backgroundNoiseCanvas: 'backgroundNoiseCanvas',
+    noiseCanvas: 'noiseCanvas',
+    generateButton: 'generateButton',
+    promptInput: 'promptInput',
+    loadingMessage: '.loading-message',
+    imageGallery: 'imageGallery',
+    noiseSlider: 'noiseSlider'
+  };
+
+  const elements = {};
+  let initializationError = false;
+
+  // Verify all required elements exist
+  for (const [key, id] of Object.entries(elementsToFind)) {
+    const element = id.startsWith('.') ? 
+      document.querySelector(id) : 
+      document.getElementById(id);
+    
+    if (!element) {
+      console.error(`Required element ${id} not found`);
+      initializationError = true;
+      return;
+    }
+    elements[key] = element;
+  }
+
+  if (initializationError) return;
+
+  // Initialize contexts
+  let bgCtx = elements.backgroundNoiseCanvas.getContext('2d');
+  let ctx = elements.noiseCanvas.getContext('2d');
 
   // Set background canvas size
   function resizeBackgroundCanvas() {
-    bgCanvas.width = window.innerWidth;
-    bgCanvas.height = window.innerHeight;
+    elements.backgroundNoiseCanvas.width = window.innerWidth;
+    elements.backgroundNoiseCanvas.height = window.innerHeight;
   }
 
   resizeBackgroundCanvas();
@@ -23,7 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Generate static background noise
   function generateBackgroundNoise() {
-    const imageData = bgCtx.createImageData(bgCanvas.width, bgCanvas.height);
+    const imageData = bgCtx.createImageData(elements.backgroundNoiseCanvas.width, elements.backgroundNoiseCanvas.height);
     const data = imageData.data;
     
     for (let i = 0; i < data.length; i += 4) {
@@ -42,9 +66,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Set canvas size
   function resizeCanvas() {
-    const container = canvas.parentElement;
-    canvas.width = container.offsetWidth;
-    canvas.height = container.offsetHeight;
+    const container = elements.noiseCanvas.parentElement;
+    elements.noiseCanvas.width = container.offsetWidth;
+    elements.noiseCanvas.height = container.offsetHeight;
   }
 
   resizeCanvas();
@@ -55,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function generateNoise() {
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const imageData = ctx.getImageData(0, 0, elements.noiseCanvas.width, elements.noiseCanvas.height);
     const data = imageData.data;
     
     for (let i = 0; i < data.length; i += 4) {
@@ -157,7 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const currentImageData = ctx.createImageData(canvas.width, canvas.height);
+    const currentImageData = ctx.createImageData(elements.noiseCanvas.width, elements.noiseCanvas.height);
     const currentData = currentImageData.data;
     const originalData = window.originalImageData.data;
     const staticData = window.staticNoiseData.data;
@@ -225,11 +249,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   async function generateImage() {
-    const prompt = promptInput.value.trim();
+    const prompt = elements.promptInput.value.trim();
     if (!prompt) return;
 
-    generateButton.disabled = true;
-    loadingMessage.style.display = 'block';
+    elements.generateButton.disabled = true;
+    elements.loadingMessage.style.display = 'block';
     
     try {
       const result = await websim.imageGen({
@@ -251,16 +275,16 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (error) {
       console.error('Error generating image:', error);
     } finally {
-      generateButton.disabled = false;
-      loadingMessage.style.display = 'none';
+      elements.generateButton.disabled = false;
+      elements.loadingMessage.style.display = 'none';
     }
   }
 
   function initGallery() {
-    const gallery = document.getElementById('imageGallery');
-    
     room.collection('generated_images').subscribe((images) => {
-      gallery.innerHTML = '';
+      if (!elements.imageGallery) return;
+      
+      elements.imageGallery.innerHTML = '';
       
       // Sort images by creation date, newest first
       const sortedImages = [...images].sort((a, b) => 
@@ -269,7 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       sortedImages.forEach(image => {
         const { item, canvas } = createGalleryItem();
-        gallery.appendChild(item);
+        elements.imageGallery.appendChild(item);
         
         // Add click handler to show in main canvas
         item.addEventListener('click', async () => {
@@ -285,16 +309,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  let noiseThreshold = 0.85;
+
   // Event listeners
-  generateButton.addEventListener('click', generateImage);
-  promptInput.addEventListener('keypress', (e) => {
+  elements.generateButton.addEventListener('click', generateImage);
+  elements.promptInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') {
       generateImage();
     }
   });
-  noiseSlider.addEventListener('input', (e) => {
-    noiseThreshold = 0.5 + (Number(e.target.value) / 100) * 0.5;
-  });
+
+  if (elements.noiseSlider) {
+    elements.noiseSlider.addEventListener('input', (e) => {
+      noiseThreshold = 0.5 + (Number(e.target.value) / 100) * 0.5;
+    });
+  }
 
   // Initial setup
   generateNoise();
