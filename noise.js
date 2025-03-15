@@ -68,11 +68,13 @@ colorToggleButton.addEventListener('click', () => {
 function resizeCanvas() {
   const container = canvas.parentElement;
   const containerWidth = container.offsetWidth;
-  const containerHeight = container.offsetHeight;
   
-  // Make sure we use actual container dimensions
+  // Maintain 1:1 aspect ratio
   canvas.width = containerWidth || 300;
-  canvas.height = containerHeight || 300;
+  canvas.height = containerWidth || 300;
+  
+  // Apply container height to match canvas
+  container.style.height = canvas.height + 'px';
   
   // Re-apply the current image if one exists
   if (window.originalImageData) {
@@ -570,10 +572,8 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
         
         // Apply color based on distance from color ball
         if (distance < scaledRadius) {
-          // Distance based color influence (stronger at center, fades at edges)
+          // Distance based color influence
           const colorInfluence = Math.max(0, 1 - (distance / scaledRadius));
-          
-          // Add some randomness to make it more dynamic
           const randomFactor = Math.random() * 0.3;
           const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
           
@@ -582,7 +582,7 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
           currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
           currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
         } else {
-          // Outside color ball radius - just use noise value for all channels
+          // Outside color ball radius - just use noise value
           currentData[i] = value;
           currentData[i + 1] = value;
           currentData[i + 2] = value;
@@ -704,6 +704,11 @@ async function generateAndDownloadGif() {
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
     const tempCtx = tempCanvas.getContext('2d');
+    
+    // Match canvas container size for gif rendering
+    const containerWidth = canvas.parentElement.offsetWidth;
+    tempCanvas.width = containerWidth;
+    tempCanvas.height = containerWidth;
     
     // Save current color ball position/velocity to restore later
     const savedColorBallX = colorBallX;
