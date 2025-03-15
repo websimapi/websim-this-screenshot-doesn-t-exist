@@ -93,6 +93,12 @@ function resizeCanvas() {
     
     ctx.drawImage(tempCanvas, x, y, width, height);
     
+    // Update container height to match aspect ratio if needed
+    const container = canvas.parentElement;
+    if (container && width > 0 && height > 0) {
+      container.style.height = height + 'px';
+    }
+    
     // Update the originalImageData to match the new canvas size
     window.originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     window.backgroundColor = detectBackgroundColor(window.originalImageData);
@@ -168,16 +174,6 @@ async function applyNoiseEffect(image) {
     const img = new Image();
     img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
-      // Set canvas container dimensions based on image aspect ratio
-      const container = canvas.parentElement;
-      const containerWidth = container.offsetWidth;
-      const aspectRatio = img.height / img.width;
-      container.style.height = `${containerWidth * aspectRatio}px`;
-      
-      // Then set the canvas size to fit
-      canvas.width = containerWidth;
-      canvas.height = containerWidth * aspectRatio;
-      
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
@@ -186,6 +182,12 @@ async function applyNoiseEffect(image) {
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, x, y, width, height);
+      
+      // Update container height to match aspect ratio
+      const container = canvas.parentElement;
+      if (container && width > 0 && height > 0) {
+        container.style.height = height + 'px';
+      }
       
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const bgColor = detectBackgroundColor(imageData);
@@ -639,14 +641,6 @@ window.addEventListener('resize', () => {
   resizeCanvas();
   resizeBackgroundCanvas();
   
-  // Update canvas container size to maintain aspect ratio if we have an image
-  if (window.originalImageData) {
-    const container = canvas.parentElement;
-    const containerWidth = container.offsetWidth;
-    const aspectRatio = canvas.height / canvas.width;
-    container.style.height = `${containerWidth * aspectRatio}px`;
-  }
-  
   // Update gallery item canvases with proper sizing
   const galleryItems = document.querySelectorAll('.gallery-item');
   galleryItems.forEach(galleryItem => {
@@ -701,7 +695,7 @@ async function generateAndDownloadGif() {
     gifProgressText.textContent = '0%';
     downloadGifButton.disabled = true;
     
-    // Create a GIF instance with proper dimensions matching the canvas
+    // Create a GIF instance
     const gif = new GIF({
         workers: 2,
         quality: 10,
