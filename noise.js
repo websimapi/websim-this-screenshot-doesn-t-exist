@@ -5,8 +5,7 @@ let bgCtx = bgCanvas.getContext('2d');
 function resizeBackgroundCanvas() {
   bgCanvas.width = window.innerWidth;
   bgCanvas.height = window.innerHeight;
-  
-  // Regenerate the static background noise when resized
+  // Re-generate background noise when resized
   generateBackgroundNoise();
 }
 
@@ -46,14 +45,52 @@ function resizeCanvas() {
   canvas.width = container.offsetWidth;
   canvas.height = container.offsetHeight;
   
-  // If we have an original image, reapply the effect
+  // Re-apply the current image if one exists
   if (window.originalImageData) {
-    ctx.putImageData(window.originalImageData, 0, 0);
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = window.originalImageData.width;
+    tempCanvas.height = window.originalImageData.height;
+    const tempCtx = tempCanvas.getContext('2d');
+    tempCtx.putImageData(window.originalImageData, 0, 0);
+    
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw the image at the correct position and scale
+    const scale = Math.min(canvas.width / tempCanvas.width, canvas.height / tempCanvas.height);
+    const width = tempCanvas.width * scale;
+    const height = tempCanvas.height * scale;
+    const x = (canvas.width - width) / 2;
+    const y = (canvas.height - height) / 2;
+    
+    ctx.drawImage(tempCanvas, x, y, width, height);
+    
+    // Update the originalImageData to match the new canvas size
+    window.originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    window.backgroundColor = detectBackgroundColor(window.originalImageData);
+    
+    // Regenerate static noise data for the new canvas size
+    window.staticNoiseData = ctx.createImageData(canvas.width, canvas.height);
+    const staticData = window.staticNoiseData.data;
+    
+    // Create a fixed noise pattern for background
+    const noisePattern = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0; i < noisePattern.length; i++) {
+      noisePattern[i] = getRandomPixel();
+    }
+    
+    // Apply the fixed noise pattern
+    for (let i = 0; i < staticData.length; i += 4) {
+      const pixelIndex = Math.floor(i / 4);
+      const value = noisePattern[pixelIndex];
+      staticData[i] = value;
+      staticData[i + 1] = value;
+      staticData[i + 2] = value;
+      staticData[i + 3] = 255;
+    }
   }
 }
 
 resizeCanvas();
-window.addEventListener('resize', resizeCanvas);
 
 function getRandomPixel() {
   return Math.random() > 0.5 ? 255 : 0;
@@ -102,15 +139,13 @@ async function applyNoiseEffect(image) {
     const img = new Image();
     img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      
-      // Adjust the scale to handle different aspect ratios
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
       const x = (canvas.width - width) / 2;
       const y = (canvas.height - height) / 2;
 
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, x, y, width, height);
       
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -243,16 +278,14 @@ function displayGalleryImages(screenshots) {
       <div class="image-prompt">${screenshot.prompt}</div>
     `;
     
-    // Add to DOM first so it has dimensions
-    imagesGallery.appendChild(galleryItem);
-    
     const itemCanvas = galleryItem.querySelector('canvas');
+    itemCanvas.width = 150;
+    itemCanvas.height = 150;
     const itemCtx = itemCanvas.getContext('2d');
     
-    // Set canvas size after the element is in the DOM
-    const rect = galleryItem.getBoundingClientRect();
-    itemCanvas.width = Math.max(1, rect.width); // Ensure minimum width of 1
-    itemCanvas.height = Math.max(1, rect.width); // Keep aspect ratio 1:1
+    // Update canvas size to match container
+    itemCanvas.width = galleryItem.offsetWidth || 150;
+    itemCanvas.height = galleryItem.offsetHeight || 150;
     
     let isHovering = false;
     let frameToggle = false;
@@ -264,13 +297,6 @@ function displayGalleryImages(screenshots) {
     // Handle hover effect with image processing
     galleryItem.addEventListener('mouseenter', async () => {
       isHovering = true;
-      
-      // Make sure canvas dimensions are correct before processing
-      const currentRect = galleryItem.getBoundingClientRect();
-      if (itemCanvas.width !== currentRect.width || itemCanvas.height !== currentRect.width) {
-        itemCanvas.width = Math.max(1, currentRect.width);
-        itemCanvas.height = Math.max(1, currentRect.width);
-      }
       
       try {
         const response = await fetch(screenshot.imageUrl);
@@ -365,22 +391,10 @@ function displayGalleryImages(screenshots) {
         console.error('Error loading gallery image:', error);
       }
     });
+    
+    imagesGallery.appendChild(galleryItem);
   });
 }
-
-// Add resize event listener for gallery items
-window.addEventListener('resize', () => {
-  // Update all gallery item canvases
-  const galleryItems = document.querySelectorAll('.gallery-item');
-  galleryItems.forEach(item => {
-    const canvas = item.querySelector('canvas');
-    if (canvas) {
-      const rect = item.getBoundingClientRect();
-      canvas.width = Math.max(1, rect.width); // Ensure minimum width of 1
-      canvas.height = Math.max(1, rect.width); // Keep aspect ratio 1:1
-    }
-  });
-});
 
 // Function to animate noise in gallery items - matches the main scene animation
 function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseData) {
@@ -431,3 +445,16 @@ promptInput.addEventListener('keypress', (e) => {
 // Initial noise generation
 generateNoise();
 animateNoise();
+
+// Update gallery item canvas sizes when window resizes
+window.addEventListener('resize', () => {
+  resizeCanvas();
+  resizeBackgroundCanvas();
+  
+  // Update gallery item canvases
+  document.querySelectorAll('.gallery-item canvas').forEach(itemCanvas => {
+    const galleryItem = itemCanvas.parentElement;
+    itemCanvas.width = galleryItem.offsetWidth;
+    itemCanvas.height = galleryItem.offsetHeight;
+  });
+});
