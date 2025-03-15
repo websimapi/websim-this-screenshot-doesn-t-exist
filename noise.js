@@ -42,8 +42,12 @@ let noiseThreshold = 0.85;
 // Set canvas size
 function resizeCanvas() {
   const container = canvas.parentElement;
-  canvas.width = container.offsetWidth;
-  canvas.height = container.offsetHeight;
+  const containerWidth = container.offsetWidth;
+  const containerHeight = container.offsetHeight;
+  
+  // Make sure we use actual container dimensions
+  canvas.width = containerWidth || 300;
+  canvas.height = containerHeight || 300;
   
   // Re-apply the current image if one exists
   if (window.originalImageData) {
@@ -279,13 +283,11 @@ function displayGalleryImages(screenshots) {
     `;
     
     const itemCanvas = galleryItem.querySelector('canvas');
-    itemCanvas.width = 150;
-    itemCanvas.height = 150;
+    const containerWidth = galleryItem.offsetWidth || 100;
+    const containerHeight = galleryItem.offsetHeight || 100;
+    itemCanvas.width = containerWidth;
+    itemCanvas.height = containerHeight;
     const itemCtx = itemCanvas.getContext('2d');
-    
-    // Update canvas size to match container
-    itemCanvas.width = galleryItem.offsetWidth || 150;
-    itemCanvas.height = galleryItem.offsetHeight || 150;
     
     let isHovering = false;
     let frameToggle = false;
@@ -451,10 +453,14 @@ window.addEventListener('resize', () => {
   resizeCanvas();
   resizeBackgroundCanvas();
   
-  // Update gallery item canvases
-  document.querySelectorAll('.gallery-item canvas').forEach(itemCanvas => {
-    const galleryItem = itemCanvas.parentElement;
-    itemCanvas.width = galleryItem.offsetWidth;
-    itemCanvas.height = galleryItem.offsetHeight;
+  // Update gallery item canvases with proper sizing
+  const galleryItems = document.querySelectorAll('.gallery-item');
+  galleryItems.forEach(galleryItem => {
+    const itemCanvas = galleryItem.querySelector('canvas');
+    if (itemCanvas) {
+      // Use actual measured dimensions or fallback to minimum sizes
+      itemCanvas.width = galleryItem.offsetWidth || 100;
+      itemCanvas.height = galleryItem.offsetHeight || 100;
+    }
   });
 });
