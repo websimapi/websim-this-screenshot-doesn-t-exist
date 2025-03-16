@@ -70,9 +70,27 @@ function resizeCanvas() {
   const containerWidth = container.offsetWidth;
   const containerHeight = container.offsetHeight;
   
-  // Make sure we use actual container dimensions
-  canvas.width = containerWidth || 300;
-  canvas.height = containerHeight || 300;
+  // Get the dimensions of the current image if available
+  let width = containerWidth;
+  let height = width; // Default to square aspect ratio
+  
+  if (window.originalImageData) {
+    // Use aspect ratio of the current image
+    const aspectRatio = window.originalImageData.width / window.originalImageData.height;
+    height = width / aspectRatio;
+    
+    // Keep within container constraints
+    if (height > containerHeight) {
+      height = containerHeight;
+      width = height * aspectRatio;
+    }
+  }
+  
+  // Make sure we use actual dimensions
+  canvas.width = width || 300;
+  canvas.height = height || 300;
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${height}px`;
   
   // Re-apply the current image if one exists
   if (window.originalImageData) {
@@ -211,18 +229,9 @@ async function applyNoiseEffect(image) {
 }
 
 function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
-  // Improved edge detection - check if the color is close to background color
-  // but add extra constraints for white backgrounds to avoid removing light colors in the image
-  if (bgColor[0] > 220 && bgColor[1] > 220 && bgColor[2] > 220) {
-    // White background case - more strict checking to preserve interior details
-    // Only consider it background if very close to pure white
-    return r > 240 && g > 240 && b > 240;
-  } else {
-    // For darker backgrounds, use standard tolerance
-    return Math.abs(r - bgColor[0]) < tolerance &&
-           Math.abs(g - bgColor[1]) < tolerance &&
-           Math.abs(b - bgColor[2]) < tolerance;
-  }
+  return Math.abs(r - bgColor[0]) < tolerance &&
+         Math.abs(g - bgColor[1]) < tolerance &&
+         Math.abs(b - bgColor[2]) < tolerance;
 }
 
 function animateNoise() {
@@ -319,10 +328,8 @@ async function generateImage() {
   let prompt = promptInput.value.trim();
   if (!prompt) return;
 
-  // Append background color to the prompt with more detailed instructions
-  const bgText = isBlackBackground ? 
-    "with a completely solid pure black background, no texture or gradient" : 
-    "with a completely solid pure white background, no texture or gradient";
+  // Append background color to the prompt
+  const bgText = isBlackBackground ? "black background" : "white background";
   prompt = `${prompt}, ${bgText}`;
 
   generateButton.disabled = true;
@@ -701,7 +708,7 @@ async function generateAndDownloadGif() {
         width: canvas.width,
         height: canvas.height,
         workerScript: URL.createObjectURL(gifWorkerBlob),
-        transparent: isBlackBackground ? null : 0x00000000
+        transparent: false // Never use transparency to fix white background issues
     });
     
     // Set up progress tracking
@@ -710,7 +717,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 180; // Increased frame count for smoother animation
+    const framesCount = 120; 
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -723,10 +730,16 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 4; // Increased speed
-    let gifColorBallVelocityY = colorBallVelocityY * 4; // Increased speed
+    let gifColorBallVelocityX = colorBallVelocityX * 5; // Increase from 3 to 5 for faster motion 
+    let gifColorBallVelocityY = colorBallVelocityY * 5; // Increase from 3 to 5 for faster motion
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
+    
+    // If using white background, set a base background color
+    if (!isBlackBackground) {
+        tempCtx.fillStyle = "#eaeaea"; // Light gray instead of pure white
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+    }
     
     for (let frameNum = 0; frameNum < framesCount; frameNum++) {
         // Update color ball position for smooth animation with faster speed
@@ -809,7 +822,7 @@ async function generateAndDownloadGif() {
         
         // Add frame to GIF
         gif.addFrame(tempCanvas, {
-            delay: 40, // ~25fps for smoother animation
+            delay: 50, 
             copy: true
         });
     }
