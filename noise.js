@@ -752,71 +752,83 @@ async function generateAndDownloadGif() {
         const scaleY = gifHeight / canvas.height;
         
         // Create a frame with current noise pattern and color ball position
-        const currentImageData = ctx.createImageData(canvas.width, canvas.height);
+        const currentImageData = tempCtx.createImageData(gifWidth, gifHeight);
         const currentData = currentImageData.data;
+        
+        // Scale and copy from original data
         const originalData = window.originalImageData.data;
         const staticData = window.staticNoiseData.data;
         const bgColor = window.backgroundColor;
         
-        for (let i = 0; i < currentData.length; i += 4) {
-            const r = originalData[i];
-            const g = originalData[i + 1];
-            const b = originalData[i + 2];
-            
-            if (!isBackgroundColor(r, g, b, bgColor)) {
-                // Animate foreground pixels with dynamic noise
-                const value = getRandomPixel();
+        // For each pixel in the output GIF
+        for (let y = 0; y < gifHeight; y++) {
+            for (let x = 0; x < gifWidth; x++) {
+                // Map back to original canvas coordinates
+                const sourceX = Math.floor(x / scaleX);
+                const sourceY = Math.floor(y / scaleY);
                 
-                if (isColorEnabled) {
-                    // Calculate pixel position
-                    const pixelX = (i / 4) % canvas.width;
-                    const pixelY = Math.floor((i / 4) / canvas.width);
+                // Calculate indices for both source and destination
+                const destIndex = (y * gifWidth + x) * 4;
+                const sourceIndex = (sourceY * canvas.width + sourceX) * 4;
+                
+                // Get original pixel color
+                const r = originalData[sourceIndex];
+                const g = originalData[sourceIndex + 1];
+                const b = originalData[sourceIndex + 2];
+                
+                if (!isBackgroundColor(r, g, b, bgColor)) {
+                    // Animate foreground pixels with dynamic noise
+                    const value = getRandomPixel();
                     
-                    // Calculate distance from color ball center
-                    const distance = Math.sqrt(
-                      Math.pow(pixelX - gifColorBallX / scaleX, 2) + 
-                      Math.pow(pixelY - gifColorBallY / scaleY, 2)
-                    );
-                    
-                    // Apply color based on distance from color ball
-                    if (distance < colorBallRadius) {
-                        // Distance based color influence
-                        const colorInfluence = Math.max(0, 1 - (distance / colorBallRadius));
-                        const randomFactor = Math.random() * 0.3;
-                        const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
+                    if (isColorEnabled) {
+                        // Calculate distance from color ball center
+                        const distance = Math.sqrt(
+                          Math.pow(x - gifColorBallX, 2) + 
+                          Math.pow(y - gifColorBallY, 2)
+                        );
                         
-                        // Mix original colors with noise with varying influence
-                        currentData[i] = Math.floor(r * effectiveInfluence + value * (1 - effectiveInfluence));
-                        currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
-                        currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
+                        // Adjust color ball radius based on GIF size
+                        const scaledRadius = colorBallRadius * Math.min(scaleX, scaleY);
+                        
+                        // Apply color based on distance from color ball
+                        if (distance < scaledRadius) {
+                            // Distance based color influence
+                            const colorInfluence = Math.max(0, 1 - (distance / scaledRadius));
+                            const randomFactor = Math.random() * 0.3;
+                            const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
+                            
+                            // Mix original colors with noise with varying influence
+                            currentData[destIndex] = Math.floor(r * effectiveInfluence + value * (1 - effectiveInfluence));
+                            currentData[destIndex + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
+                            currentData[destIndex + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
+                        } else {
+                            // Outside color ball radius - just use noise value
+                            currentData[destIndex] = value;
+                            currentData[destIndex + 1] = value;
+                            currentData[destIndex + 2] = value;
+                        }
                     } else {
-                        // Outside color ball radius - just use noise value
-                        currentData[i] = value;
-                        currentData[i + 1] = value;
-                        currentData[i + 2] = value;
+                        // B&W mode: Just use noise value for all channels
+                        currentData[destIndex] = value;
+                        currentData[destIndex + 1] = value;
+                        currentData[destIndex + 2] = value;
                     }
+                    
+                    currentData[destIndex + 3] = 255;
                 } else {
-                    // B&W mode: Just use noise value for all channels
-                    currentData[i] = value;
-                    currentData[i + 1] = value;
-                    currentData[i + 2] = value;
+                    // Use static noise for background
+                    // Generate consistent noise for background
+                    const noiseValue = getRandomPixel();
+                    currentData[destIndex] = noiseValue;
+                    currentData[destIndex + 1] = noiseValue;
+                    currentData[destIndex + 2] = noiseValue;
+                    currentData[destIndex + 3] = 255;
                 }
-                
-                currentData[i + 3] = 255;
-            } else {
-                // Use the pre-generated static noise for background
-                currentData[i] = staticData[i];
-                currentData[i + 1] = staticData[i + 1];
-                currentData[i + 2] = staticData[i + 2];
-                currentData[i + 3] = 255;
             }
         }
         
-        // Draw the noise frame to the original canvas
-        ctx.putImageData(currentImageData, 0, 0);
-        
-        // Then scale it to the temp canvas for the GIF
-        tempCtx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, gifWidth, gifHeight);
+        // Put the completed frame on the canvas
+        tempCtx.putImageData(currentImageData, 0, 0);
         
         // Add frame to GIF
         gif.addFrame(tempCanvas, {
