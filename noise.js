@@ -708,7 +708,8 @@ async function generateAndDownloadGif() {
         width: canvas.width,
         height: canvas.height,
         workerScript: URL.createObjectURL(gifWorkerBlob),
-        transparent: false // Never use transparency to fix white background issues
+        transparent: false, // Never use transparency to fix white background issues
+        background: isBlackBackground ? '#000000' : '#FFFFFF' // Set proper background color
     });
     
     // Set up progress tracking
@@ -717,7 +718,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 120; 
+    const framesCount = 60; // Reduced from 120 for a more manageable file size
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -730,14 +731,17 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 5; // Increase from 3 to 5 for faster motion 
-    let gifColorBallVelocityY = colorBallVelocityY * 5; // Increase from 3 to 5 for faster motion
+    let gifColorBallVelocityX = colorBallVelocityX * 3; // Adjusted speed
+    let gifColorBallVelocityY = colorBallVelocityY * 3; // Adjusted speed
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
     
-    // If using white background, set a base background color
+    // Set the base background color to match what's displayed
     if (!isBlackBackground) {
-        tempCtx.fillStyle = "#eaeaea"; // Light gray instead of pure white
+        tempCtx.fillStyle = "#111"; // Match the background darkness of the canvas
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+    } else {
+        tempCtx.fillStyle = "#000";
         tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
     }
     
@@ -762,6 +766,14 @@ async function generateAndDownloadGif() {
         const originalData = window.originalImageData.data;
         const staticData = window.staticNoiseData.data;
         const bgColor = window.backgroundColor;
+        
+        // Clear temp canvas with the proper background color
+        if (isBlackBackground) {
+            tempCtx.fillStyle = "#000";
+        } else {
+            tempCtx.fillStyle = "#111"; // Darker gray to match display
+        }
+        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
         
         for (let i = 0; i < currentData.length; i += 4) {
             const r = originalData[i];
@@ -810,9 +822,17 @@ async function generateAndDownloadGif() {
                 currentData[i + 3] = 255;
             } else {
                 // Use the pre-generated static noise for background
-                currentData[i] = staticData[i];
-                currentData[i + 1] = staticData[i + 1];
-                currentData[i + 2] = staticData[i + 2];
+                // For white background, ensure the noise is more visible
+                if (!isBlackBackground) {
+                    // For white background, make the noise darker to match display
+                    currentData[i] = staticData[i] > 127 ? 200 : 50;
+                    currentData[i + 1] = staticData[i+1] > 127 ? 200 : 50;
+                    currentData[i + 2] = staticData[i+2] > 127 ? 200 : 50;
+                } else {
+                    currentData[i] = staticData[i];
+                    currentData[i + 1] = staticData[i + 1];
+                    currentData[i + 2] = staticData[i + 2];
+                }
                 currentData[i + 3] = 255;
             }
         }
