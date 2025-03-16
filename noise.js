@@ -70,27 +70,9 @@ function resizeCanvas() {
   const containerWidth = container.offsetWidth;
   const containerHeight = container.offsetHeight;
   
-  // Get the dimensions of the current image if available
-  let width = containerWidth;
-  let height = width; // Default to square aspect ratio
-  
-  if (window.originalImageData) {
-    // Use aspect ratio of the current image
-    const aspectRatio = window.originalImageData.width / window.originalImageData.height;
-    height = width / aspectRatio;
-    
-    // Keep within container constraints
-    if (height > containerHeight) {
-      height = containerHeight;
-      width = height * aspectRatio;
-    }
-  }
-  
-  // Make sure we use actual dimensions
-  canvas.width = width || 300;
-  canvas.height = height || 300;
-  canvas.style.width = `${width}px`;
-  canvas.style.height = `${height}px`;
+  // Make sure we use actual container dimensions
+  canvas.width = containerWidth || 300;
+  canvas.height = containerHeight || 300;
   
   // Re-apply the current image if one exists
   if (window.originalImageData) {
@@ -133,6 +115,14 @@ function resizeCanvas() {
       staticData[i + 1] = value;
       staticData[i + 2] = value;
       staticData[i + 3] = 255;
+    }
+    
+    // If we have an image, also adjust the container's aspect ratio to match the image
+    if (window.originalImageData && window.originalImageData.width && window.originalImageData.height) {
+      const imgAspectRatio = window.originalImageData.width / window.originalImageData.height;
+      const containerWidth = container.offsetWidth;
+      // Set container height based on the image aspect ratio
+      container.style.height = (containerWidth / imgAspectRatio) + 'px';
     }
   }
 }
@@ -221,6 +211,13 @@ async function applyNoiseEffect(image) {
       window.originalImageData = imageData;
       window.backgroundColor = bgColor;
       window.staticNoiseData = staticNoiseData;
+      
+      // Also adjust the container's aspect ratio to match the image
+      const container = canvas.parentElement;
+      const imgAspectRatio = img.width / img.height;
+      const containerWidth = container.offsetWidth;
+      // Set container height based on the image aspect ratio
+      container.style.height = (containerWidth / imgAspectRatio) + 'px';
       
       resolve();
     };
@@ -708,8 +705,7 @@ async function generateAndDownloadGif() {
         width: canvas.width,
         height: canvas.height,
         workerScript: URL.createObjectURL(gifWorkerBlob),
-        transparent: false, // Never use transparency to fix white background issues
-        background: isBlackBackground ? '#000000' : '#FFFFFF' // Set proper background color
+        transparent: isBlackBackground ? null : 0x00000000
     });
     
     // Set up progress tracking
@@ -718,7 +714,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 60; // Reduced from 120 for a more manageable file size
+    const framesCount = 120; 
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -731,19 +727,10 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 3; // Adjusted speed
-    let gifColorBallVelocityY = colorBallVelocityY * 3; // Adjusted speed
+    let gifColorBallVelocityX = colorBallVelocityX * 3; 
+    let gifColorBallVelocityY = colorBallVelocityY * 3;
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
-    
-    // Set the base background color to match what's displayed
-    if (!isBlackBackground) {
-        tempCtx.fillStyle = "#111"; // Match the background darkness of the canvas
-        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-    } else {
-        tempCtx.fillStyle = "#000";
-        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
-    }
     
     for (let frameNum = 0; frameNum < framesCount; frameNum++) {
         // Update color ball position for smooth animation with faster speed
@@ -766,14 +753,6 @@ async function generateAndDownloadGif() {
         const originalData = window.originalImageData.data;
         const staticData = window.staticNoiseData.data;
         const bgColor = window.backgroundColor;
-        
-        // Clear temp canvas with the proper background color
-        if (isBlackBackground) {
-            tempCtx.fillStyle = "#000";
-        } else {
-            tempCtx.fillStyle = "#111"; // Darker gray to match display
-        }
-        tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
         
         for (let i = 0; i < currentData.length; i += 4) {
             const r = originalData[i];
@@ -822,17 +801,9 @@ async function generateAndDownloadGif() {
                 currentData[i + 3] = 255;
             } else {
                 // Use the pre-generated static noise for background
-                // For white background, ensure the noise is more visible
-                if (!isBlackBackground) {
-                    // For white background, make the noise darker to match display
-                    currentData[i] = staticData[i] > 127 ? 200 : 50;
-                    currentData[i + 1] = staticData[i+1] > 127 ? 200 : 50;
-                    currentData[i + 2] = staticData[i+2] > 127 ? 200 : 50;
-                } else {
-                    currentData[i] = staticData[i];
-                    currentData[i + 1] = staticData[i + 1];
-                    currentData[i + 2] = staticData[i + 2];
-                }
+                currentData[i] = staticData[i];
+                currentData[i + 1] = staticData[i + 1];
+                currentData[i + 2] = staticData[i + 2];
                 currentData[i + 3] = 255;
             }
         }
