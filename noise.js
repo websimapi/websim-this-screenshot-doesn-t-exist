@@ -168,17 +168,6 @@ async function applyNoiseEffect(image) {
     const img = new Image();
     img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
-      // Adjust canvas container size to match image aspect ratio
-      const container = canvas.parentElement;
-      const imgAspect = img.width / img.height;
-      const containerWidth = container.offsetWidth;
-      
-      // Update container height based on image aspect ratio
-      container.style.height = `${containerWidth / imgAspect}px`;
-      
-      // Now resize the canvas
-      resizeCanvas();
-      
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
@@ -222,11 +211,6 @@ async function applyNoiseEffect(image) {
 }
 
 function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
-  // For white backgrounds, increase tolerance to better identify background areas
-  if (bgColor[0] > 230 && bgColor[1] > 230 && bgColor[2] > 230) {
-    tolerance = 40;
-  }
-  
   return Math.abs(r - bgColor[0]) < tolerance &&
          Math.abs(g - bgColor[1]) < tolerance &&
          Math.abs(b - bgColor[2]) < tolerance;
@@ -657,7 +641,7 @@ window.addEventListener('resize', () => {
   });
 });
 
-// Add GIF.js worker setup
+// Add GIF Worker setup
 let gifWorkerBlob = null;
 
 // Fetch GIF Worker
@@ -699,14 +683,23 @@ async function generateAndDownloadGif() {
     gifProgressText.textContent = '0%';
     downloadGifButton.disabled = true;
     
-    // Create a GIF instance
+    // Get export settings from form
+    const gifWidth = parseInt(document.getElementById('gifWidth').value);
+    const gifHeight = parseInt(document.getElementById('gifHeight').value);
+    const gifQuality = parseInt(document.getElementById('gifQuality').value);
+    const gifFrameCount = parseInt(document.getElementById('gifFrameCount').value);
+    const gifFrameDelay = parseInt(document.getElementById('gifFrameDelay').value);
+    const gifDithering = document.getElementById('gifDithering').value;
+    
+    // Create a GIF instance with user settings
     const gif = new GIF({
         workers: 2,
-        quality: 10,
-        width: canvas.width,
-        height: canvas.height,
+        quality: gifQuality,
+        width: gifWidth,
+        height: gifHeight,
         workerScript: URL.createObjectURL(gifWorkerBlob),
-        transparent: isBlackBackground ? null : 0x00000000
+        transparent: isBlackBackground ? null : 0x00000000,
+        dither: gifDithering === 'none' ? false : gifDithering
     });
     
     // Set up progress tracking
@@ -715,10 +708,10 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 180; 
+    const framesCount = gifFrameCount; 
     const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = canvas.width;
-    tempCanvas.height = canvas.height;
+    tempCanvas.width = gifWidth;
+    tempCanvas.height = gifHeight;
     const tempCtx = tempCanvas.getContext('2d');
     
     // Save current color ball position/velocity to restore later
@@ -728,8 +721,8 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 6; 
-    let gifColorBallVelocityY = colorBallVelocityY * 6;
+    let gifColorBallVelocityX = colorBallVelocityX * 3; 
+    let gifColorBallVelocityY = colorBallVelocityY * 3;
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
     
@@ -740,14 +733,24 @@ async function generateAndDownloadGif() {
             gifColorBallY += gifColorBallVelocityY;
             
             // Bounce off the edges
-            if (gifColorBallX <= 0 || gifColorBallX >= canvas.width) {
+            if (gifColorBallX <= 0 || gifColorBallX >= gifWidth) {
                 gifColorBallVelocityX *= -1;
             }
-            if (gifColorBallY <= 0 || gifColorBallY >= canvas.height) {
+            if (gifColorBallY <= 0 || gifColorBallY >= gifHeight) {
                 gifColorBallVelocityY *= -1;
             }
         }
 
+        // Create a frame with current noise pattern and color ball position
+        const progress = frameNum / framesCount; // For animations that need progress value
+        
+        // Draw the original image data to the temp canvas, scaled to the target size
+        tempCtx.clearRect(0, 0, gifWidth, gifHeight);
+        
+        // Scale the original canvas content to the GIF dimensions
+        const scaleX = gifWidth / canvas.width;
+        const scaleY = gifHeight / canvas.height;
+        
         // Create a frame with current noise pattern and color ball position
         const currentImageData = ctx.createImageData(canvas.width, canvas.height);
         const currentData = currentImageData.data;
@@ -771,8 +774,8 @@ async function generateAndDownloadGif() {
                     
                     // Calculate distance from color ball center
                     const distance = Math.sqrt(
-                      Math.pow(pixelX - gifColorBallX, 2) + 
-                      Math.pow(pixelY - gifColorBallY, 2)
+                      Math.pow(pixelX - gifColorBallX / scaleX, 2) + 
+                      Math.pow(pixelY - gifColorBallY / scaleY, 2)
                     );
                     
                     // Apply color based on distance from color ball
@@ -809,12 +812,15 @@ async function generateAndDownloadGif() {
             }
         }
         
-        // Draw frame to temp canvas
-        tempCtx.putImageData(currentImageData, 0, 0);
+        // Draw the noise frame to the original canvas
+        ctx.putImageData(currentImageData, 0, 0);
+        
+        // Then scale it to the temp canvas for the GIF
+        tempCtx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, gifWidth, gifHeight);
         
         // Add frame to GIF
         gif.addFrame(tempCanvas, {
-            delay: 50, 
+            delay: gifFrameDelay, 
             copy: true
         });
     }
@@ -846,3 +852,37 @@ async function generateAndDownloadGif() {
     // Start rendering
     gif.render();
 }
+
+// Function to update the value display for GIF export settings
+function updateGifSettingDisplay(inputId, displayId) {
+    const input = document.getElementById(inputId);
+    const display = document.getElementById(displayId);
+    display.textContent = input.value + (inputId === 'gifFrameDelay' ? 'ms' : '');
+}
+
+// Initialize the GIF export settings displays
+document.addEventListener('DOMContentLoaded', function() {
+    // Set up display values and event listeners for GIF settings
+    const settingIds = [
+        ['gifWidth', 'gifWidthValue'],
+        ['gifHeight', 'gifHeightValue'],
+        ['gifQuality', 'gifQualityValue'],
+        ['gifFrameCount', 'gifFrameCountValue'],
+        ['gifFrameDelay', 'gifFrameDelayValue']
+    ];
+    
+    settingIds.forEach(([inputId, displayId]) => {
+        updateGifSettingDisplay(inputId, displayId);
+        document.getElementById(inputId).addEventListener('input', () => {
+            updateGifSettingDisplay(inputId, displayId);
+        });
+    });
+    
+    // Set canvas dimensions to gif settings
+    document.getElementById('useCanvasDimensions').addEventListener('click', function() {
+        document.getElementById('gifWidth').value = canvas.width;
+        document.getElementById('gifHeight').value = canvas.height;
+        updateGifSettingDisplay('gifWidth', 'gifWidthValue');
+        updateGifSettingDisplay('gifHeight', 'gifHeightValue');
+    });
+});
