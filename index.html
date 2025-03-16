@@ -17,54 +17,6 @@
     </div>
     <div class="loading-message" style="display: none;">Generating your non-existent screenshot...</div>
     <div id="gifProgress" class="loading-message" style="display: none;">Generating GIF: <span id="gifProgressText">0%</span></div>
-    
-    <!-- Add GIF export settings -->
-    <div class="gif-export-settings">
-      <h3>GIF Export Settings</h3>
-      <div class="gif-settings-grid">
-        <div class="gif-setting-item">
-          <label for="gifWidth">Width</label>
-          <input type="range" id="gifWidth" min="64" max="800" value="512" step="1">
-          <div id="gifWidthValue" class="value-display">512</div>
-        </div>
-        <div class="gif-setting-item">
-          <label for="gifHeight">Height</label>
-          <input type="range" id="gifHeight" min="64" max="800" value="512" step="1">
-          <div id="gifHeightValue" class="value-display">512</div>
-        </div>
-        <div class="gif-setting-item">
-          <label for="gifQuality">Quality (lower = better compression)</label>
-          <input type="range" id="gifQuality" min="1" max="20" value="10" step="1">
-          <div id="gifQualityValue" class="value-display">10</div>
-        </div>
-        <div class="gif-setting-item">
-          <label for="gifFrameCount">Frame Count</label>
-          <input type="range" id="gifFrameCount" min="10" max="200" value="120" step="1">
-          <div id="gifFrameCountValue" class="value-display">120</div>
-        </div>
-        <div class="gif-setting-item">
-          <label for="gifFrameDelay">Frame Delay</label>
-          <input type="range" id="gifFrameDelay" min="20" max="200" value="50" step="1">
-          <div id="gifFrameDelayValue" class="value-display">50ms</div>
-        </div>
-        <div class="gif-setting-item">
-          <label for="gifDithering">Dithering</label>
-          <select id="gifDithering">
-            <option value="none">None</option>
-            <option value="FloydSteinberg" selected>Floyd-Steinberg</option>
-            <option value="FalseFloydSteinberg">False Floyd-Steinberg</option>
-            <option value="Stucki">Stucki</option>
-            <option value="Atkinson">Atkinson</option>
-          </select>
-        </div>
-      </div>
-      <div style="text-align: center; margin-top: 10px;">
-        <button id="useCanvasDimensions" style="padding: 8px 12px; background: #2a2a2a; border: 1px solid #444; color: #fff; border-radius: 4px; cursor: pointer;">
-          Use Current Canvas Size
-        </button>
-      </div>
-    </div>
-    
     <div class="canvas-container">
       <canvas id="noiseCanvas"></canvas>
     </div>
