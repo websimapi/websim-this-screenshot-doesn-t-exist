@@ -116,14 +116,6 @@ function resizeCanvas() {
       staticData[i + 2] = value;
       staticData[i + 3] = 255;
     }
-    
-    // If we have an image, also adjust the container's aspect ratio to match the image
-    if (window.originalImageData && window.originalImageData.width && window.originalImageData.height) {
-      const imgAspectRatio = window.originalImageData.width / window.originalImageData.height;
-      const containerWidth = container.offsetWidth;
-      // Set container height based on the image aspect ratio
-      container.style.height = (containerWidth / imgAspectRatio) + 'px';
-    }
   }
 }
 
@@ -176,6 +168,17 @@ async function applyNoiseEffect(image) {
     const img = new Image();
     img.crossOrigin = 'anonymous';  // Enable CORS
     img.onload = () => {
+      // Adjust canvas container size to match image aspect ratio
+      const container = canvas.parentElement;
+      const imgAspect = img.width / img.height;
+      const containerWidth = container.offsetWidth;
+      
+      // Update container height based on image aspect ratio
+      container.style.height = `${containerWidth / imgAspect}px`;
+      
+      // Now resize the canvas
+      resizeCanvas();
+      
       const scale = Math.min(canvas.width / img.width, canvas.height / img.height);
       const width = img.width * scale;
       const height = img.height * scale;
@@ -212,13 +215,6 @@ async function applyNoiseEffect(image) {
       window.backgroundColor = bgColor;
       window.staticNoiseData = staticNoiseData;
       
-      // Also adjust the container's aspect ratio to match the image
-      const container = canvas.parentElement;
-      const imgAspectRatio = img.width / img.height;
-      const containerWidth = container.offsetWidth;
-      // Set container height based on the image aspect ratio
-      container.style.height = (containerWidth / imgAspectRatio) + 'px';
-      
       resolve();
     };
     img.src = image;
@@ -226,6 +222,11 @@ async function applyNoiseEffect(image) {
 }
 
 function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
+  // For white backgrounds, increase tolerance to better identify background areas
+  if (bgColor[0] > 230 && bgColor[1] > 230 && bgColor[2] > 230) {
+    tolerance = 40;
+  }
+  
   return Math.abs(r - bgColor[0]) < tolerance &&
          Math.abs(g - bgColor[1]) < tolerance &&
          Math.abs(b - bgColor[2]) < tolerance;
@@ -714,7 +715,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 120; 
+    const framesCount = 180; 
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -727,8 +728,8 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 3; 
-    let gifColorBallVelocityY = colorBallVelocityY * 3;
+    let gifColorBallVelocityX = colorBallVelocityX * 6; 
+    let gifColorBallVelocityY = colorBallVelocityY * 6;
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
     
