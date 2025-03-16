@@ -50,11 +50,10 @@ let colorBallVelocityX = 5;
 let colorBallVelocityY = 3;
 let colorBallRadius = 100; // Radius of color influence
 let colorInteractions = []; // Store user color interactions
-let advancedColorMode = false; // Track if advanced color mode is enabled
 let recordingColorInteractions = false; // Flag for recording color interactions
-let isRecordingFinalized = false; // Flag to track if recording is finalized
-let gifQuality = 10; // Default GIF quality
-let gifCompression = 'auto'; // Compression method
+let recordingStartTime = null; // Track when recording started
+const maxRecordingTime = 3000; // Max recording time in ms (3 seconds)
+let gifQuality = 10; // Default GIF quality (10 = high quality, 20 = medium, 30 = low)
 
 // Toggle background color
 bgToggleButton.addEventListener('click', () => {
@@ -66,75 +65,27 @@ bgToggleButton.addEventListener('click', () => {
 // Toggle color mode
 colorToggleButton.addEventListener('click', () => {
   isColorEnabled = !isColorEnabled;
-  advancedColorMode = false; // Reset advanced mode when toggling basic color mode
-  colorToggleButton.textContent = isColorEnabled ? 'COLOR Mode ON' : 'COLOR Mode OFF';
-  colorToggleButton.classList.toggle('color', isColorEnabled);
   
-  // Add advanced color mode button if it doesn't exist
-  if (!document.getElementById('advancedColorButton') && isColorEnabled) {
-    const advancedButton = document.createElement('button');
-    advancedButton.id = 'advancedColorButton';
-    advancedButton.textContent = 'ADVANCED Color Mode';
-    advancedButton.className = 'advanced-color-button';
-    advancedButton.addEventListener('click', toggleAdvancedColorMode);
-    colorToggleButton.parentNode.insertBefore(advancedButton, colorToggleButton.nextSibling);
-  } else if (!isColorEnabled && document.getElementById('advancedColorButton')) {
-    document.getElementById('advancedColorButton').remove();
-  }
-});
-
-// Toggle advanced color mode
-function toggleAdvancedColorMode() {
-  advancedColorMode = !advancedColorMode;
-  isColorEnabled = advancedColorMode ? true : isColorEnabled;
-  isRecordingFinalized = false; // Reset finalized flag when toggling
-  
-  const advancedButton = document.getElementById('advancedColorButton');
-  if (advancedButton) {
-    advancedButton.classList.toggle('active', advancedColorMode);
-    advancedButton.textContent = advancedColorMode ? 'ADVANCED Color Mode ON' : 'ADVANCED Color Mode';
-  }
-  
-  if (advancedColorMode) {
-    // Setup canvas click listener for advanced color mode
+  // Use advanced color mode by default when color mode is enabled
+  if (isColorEnabled) {
+    // Setup canvas click listener for color mode
     canvas.addEventListener('mousedown', handleCanvasClick);
     canvas.addEventListener('mousemove', handleCanvasMove);
     document.addEventListener('mouseup', handleCanvasRelease);
     // Clear previous color interactions
     colorInteractions = [];
-    
-    // Create finalize button if it doesn't exist
-    if (!document.getElementById('finalizeColorButton')) {
-      const finalizeButton = document.createElement('button');
-      finalizeButton.id = 'finalizeColorButton';
-      finalizeButton.textContent = 'Finalize Color Interactions';
-      finalizeButton.className = 'advanced-color-button';
-      finalizeButton.style.display = 'none';
-      finalizeButton.addEventListener('click', finalizeColorInteractions);
-      advancedButton.parentNode.insertBefore(finalizeButton, advancedButton.nextSibling);
-    }
-    document.getElementById('finalizeColorButton').style.display = 'inline-block';
+    canvas.classList.add('advanced-color-mode');
   } else {
-    // Remove listeners when not in advanced mode
+    // Remove listeners when color mode is disabled
     canvas.removeEventListener('mousedown', handleCanvasClick);
     canvas.removeEventListener('mousemove', handleCanvasMove);
     document.removeEventListener('mouseup', handleCanvasRelease);
-    // Hide finalize button
-    if (document.getElementById('finalizeColorButton')) {
-      document.getElementById('finalizeColorButton').style.display = 'none';
-    }
+    canvas.classList.remove('advanced-color-mode');
   }
-}
-
-// Finalize color interactions for export
-function finalizeColorInteractions() {
-  isRecordingFinalized = true;
-  const finalizeButton = document.getElementById('finalizeColorButton');
-  if (finalizeButton) {
-    finalizeButton.textContent = 'Color Interactions Finalized';
-    finalizeButton.classList.add('active');
-  }
-}
+  
+  colorToggleButton.textContent = isColorEnabled ? 'COLOR Mode ON' : 'COLOR Mode OFF';
+  colorToggleButton.classList.toggle('color', isColorEnabled);
+});
 
 // Handle canvas click for advanced color mode
 function handleCanvasClick(e) {
@@ -342,7 +293,7 @@ function animateNoise() {
   }
 
   // Update color ball position for automatic mode
-  if (isColorEnabled && !advancedColorMode) {
+  if (isColorEnabled && !colorInteractions.length) {
     colorBallX += colorBallVelocityX;
     colorBallY += colorBallVelocityY;
     
@@ -366,7 +317,7 @@ function animateNoise() {
   const fadeTime = 2000; // ms for color to fade out
   const now = Date.now();
   
-  if (advancedColorMode) {
+  if (isColorEnabled) {
     // Update color influence map based on user interactions
     colorInteractions.forEach((interaction, index) => {
       const timeSinceCreation = now - interaction.createdAt;
@@ -426,7 +377,7 @@ function animateNoise() {
         const pixelY = Math.floor((i / 4) / canvas.width);
         let colorInfluence = 0;
         
-        if (advancedColorMode) {
+        if (colorInteractions.length) {
           // Use the pre-computed influence map for advanced mode
           const pixelIndex = pixelY * canvas.width + pixelX;
           colorInfluence = colorInfluenceMap[pixelIndex];
@@ -835,6 +786,29 @@ let gifProgressText = document.getElementById('gifProgressText');
 
 downloadGifButton.addEventListener('click', generateAndDownloadGif);
 
+function setupGifQualityControl() {
+  const container = document.querySelector('.input-container');
+  
+  // Create quality selector
+  const qualitySelector = document.createElement('select');
+  qualitySelector.id = 'gifQualitySelector';
+  qualitySelector.innerHTML = `
+    <option value="5">Highest Quality (Large Size)</option>
+    <option value="10" selected>High Quality</option>
+    <option value="20">Medium Quality</option>
+    <option value="30">Low Quality (Small Size)</option>
+  `;
+  
+  qualitySelector.addEventListener('change', (e) => {
+    gifQuality = parseInt(e.target.value);
+  });
+  
+  container.appendChild(qualitySelector);
+}
+
+// Call the function to add quality control
+setupGifQualityControl();
+
 async function generateAndDownloadGif() {
     if (!window.originalImageData) {
         alert('Please generate an image first!');
@@ -855,12 +829,6 @@ async function generateAndDownloadGif() {
         });
     }
     
-    // Show compression options dialog
-    if (!document.getElementById('gifOptionsDialog')) {
-        showGifOptionsDialog();
-        return;
-    }
-    
     // Show progress indicator
     gifProgress.style.display = 'block';
     gifProgressText.textContent = '0%';
@@ -869,10 +837,9 @@ async function generateAndDownloadGif() {
     // Create a GIF instance
     const gif = new GIF({
         workers: 2,
-        quality: gifQuality,
+        quality: gifQuality, // Use the quality setting selected by user
         width: canvas.width,
         height: canvas.height,
-        dither: gifCompression === 'dither' ? true : false,
         workerScript: URL.createObjectURL(gifWorkerBlob),
         transparent: isBlackBackground ? null : 0x00000000
     });
@@ -883,288 +850,273 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 120; 
+    const framesCount = 180; // Increased frame count for smoother animation
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
     const tempCtx = tempCanvas.getContext('2d');
     
-    // Save current color interactions for recording
+    // If color mode is on, prompt user to record color interactions
     let gifColorInteractions = [];
-    const interactionDuration = 4000; // ms - how long to replay the interactions
+    let recordingMessage = null;
     
-    // For advanced mode, use existing color interactions if finalized
-    if (advancedColorMode) {
-        if (!isRecordingFinalized) {
-            alert('Please finalize your color interactions first by clicking "Finalize Color Interactions" button.');
-            gifProgress.style.display = 'none';
-            downloadGifButton.disabled = false;
-            return;
-        }
-        // Use the existing interactions that were already finalized
-        gifColorInteractions = [...colorInteractions];
+    if (isColorEnabled) {
+        // Create a temporary recording dialog
+        recordingMessage = document.createElement('div');
+        recordingMessage.style.position = 'absolute';
+        recordingMessage.style.top = '10px';
+        recordingMessage.style.left = '50%';
+        recordingMessage.style.transform = 'translateX(-50%)';
+        recordingMessage.style.backgroundColor = 'rgba(0,0,0,0.8)';
+        recordingMessage.style.color = 'white';
+        recordingMessage.style.padding = '10px 20px';
+        recordingMessage.style.borderRadius = '5px';
+        recordingMessage.style.zIndex = '1000';
+        recordingMessage.innerHTML = 'Click and move on the image to add color effects.<br>Recording color interactions for GIF export... <span id="recordingTime">3</span>s';
+        document.body.appendChild(recordingMessage);
+        
+        // Start recording color interactions
+        recordingColorInteractions = true;
+        recordingStartTime = Date.now();
+        colorInteractions = []; // Clear previous interactions
+        
+        // Update countdown timer
+        const countdownInterval = setInterval(() => {
+            const elapsed = Date.now() - recordingStartTime;
+            const remaining = Math.max(0, Math.ceil((maxRecordingTime - elapsed) / 1000));
+            const timeElement = document.getElementById('recordingTime');
+            if (timeElement) timeElement.textContent = remaining;
+            
+            if (elapsed >= maxRecordingTime) {
+                clearInterval(countdownInterval);
+                recordingColorInteractions = false;
+                
+                // Capture final interactions
+                gifColorInteractions = [...colorInteractions];
+                
+                // Update message
+                recordingMessage.textContent = 'Processing your GIF...';
+                continueGifGeneration();
+            }
+        }, 100);
+        
+        // Allow the user to skip the remaining recording time
+        const skipButton = document.createElement('button');
+        skipButton.textContent = 'Continue to GIF Export';
+        skipButton.style.marginTop = '10px';
+        skipButton.style.padding = '5px 10px';
+        skipButton.style.borderRadius = '5px';
+        skipButton.style.backgroundColor = '#4CAF50';
+        skipButton.style.color = 'white';
+        skipButton.style.border = 'none';
+        skipButton.style.cursor = 'pointer';
+        skipButton.style.display = 'block';
+        skipButton.style.margin = '10px auto 0';
+        recordingMessage.appendChild(skipButton);
+        
+        skipButton.addEventListener('click', () => {
+            clearInterval(countdownInterval);
+            recordingColorInteractions = false;
+            
+            // Capture final interactions
+            gifColorInteractions = [...colorInteractions];
+            
+            // Update message
+            recordingMessage.textContent = 'Processing your GIF...';
+            continueGifGeneration();
+        });
+    } else {
+        // If color mode is off, continue directly to GIF generation
+        continueGifGeneration();
     }
     
-    // Save current color ball position/velocity to restore later
-    const savedColorBallX = colorBallX;
-    const savedColorBallY = colorBallY;
-    const savedVelocityX = colorBallVelocityX;
-    const savedVelocityY = colorBallVelocityY;
-    
-    // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 3; 
-    let gifColorBallVelocityY = colorBallVelocityY * 3;
-    let gifColorBallX = colorBallX;
-    let gifColorBallY = colorBallY;
-    
-    // Prepare color influence map for each frame
-    const frameTimeMs = interactionDuration / framesCount;
-    
-    for (let frameNum = 0; frameNum < framesCount; frameNum++) {
-        // Update color ball position for automatic mode
-        if (isColorEnabled && !advancedColorMode) {
-            gifColorBallX += gifColorBallVelocityX;
-            gifColorBallY += gifColorBallVelocityY;
-            
-            // Bounce off the edges
-            if (gifColorBallX <= 0 || gifColorBallX >= canvas.width) {
-                gifColorBallVelocityX *= -1;
+    function continueGifGeneration() {
+        // Save current color ball position/velocity to restore later
+        const savedColorBallX = colorBallX;
+        const savedColorBallY = colorBallY;
+        const savedVelocityX = colorBallVelocityX;
+        const savedVelocityY = colorBallVelocityY;
+        
+        // Use a faster velocity for the color ball in the GIF to match visual speed
+        let gifColorBallVelocityX = colorBallVelocityX * 3; 
+        let gifColorBallVelocityY = colorBallVelocityY * 3;
+        let gifColorBallX = colorBallX;
+        let gifColorBallY = colorBallY;
+        
+        // Prepare color influence map for each frame
+        const frameTimeMs = maxRecordingTime / framesCount;
+        
+        for (let frameNum = 0; frameNum < framesCount; frameNum++) {
+            // Update color ball position for automatic mode
+            if (isColorEnabled && gifColorInteractions.length === 0) {
                 gifColorBallX += gifColorBallVelocityX;
-            }
-            if (gifColorBallY <= 0 || gifColorBallY >= canvas.height) {
-                gifColorBallVelocityY *= -1;
                 gifColorBallY += gifColorBallVelocityY;
+                
+                // Bounce off the edges
+                if (gifColorBallX <= 0 || gifColorBallX >= canvas.width) {
+                    gifColorBallVelocityX *= -1;
+                    gifColorBallX += gifColorBallVelocityX;
+                }
+                if (gifColorBallY <= 0 || gifColorBallY >= canvas.height) {
+                    gifColorBallVelocityY *= -1;
+                    gifColorBallY += gifColorBallVelocityY;
+                }
             }
-        }
 
-        // Create a frame with current noise pattern and color
-        const currentImageData = ctx.createImageData(canvas.width, canvas.height);
-        const currentData = currentImageData.data;
-        const originalData = window.originalImageData.data;
-        const staticData = window.staticNoiseData.data;
-        const bgColor = window.backgroundColor;
-        
-        // For advanced mode, calculate the color influence map for this frame
-        const colorInfluenceMap = new Float32Array(canvas.width * canvas.height);
-        const frameTime = frameNum * frameTimeMs;
-        
-        if (advancedColorMode) {
-            // Calculate which interactions are active at this frame time
-            gifColorInteractions.forEach(interaction => {
-                const timeDiff = frameTime - (interaction.createdAt - gifColorInteractions[0].createdAt);
-                
-                // Skip if this interaction hasn't happened yet or has faded out
-                if (timeDiff < 0 || (!interaction.active && timeDiff > fadeTime)) {
-                    return;
-                }
-                
-                // Calculate opacity based on time (fade out effect)
-                let opacity = 1;
-                if (!interaction.active && timeDiff > 0) {
-                    opacity = 1 - (timeDiff / fadeTime);
-                    if (opacity <= 0) return;
-                }
-                
-                // Apply influence to pixels in radius
-                for (let y = Math.max(0, Math.floor(interaction.y - interaction.radius)); 
-                     y < Math.min(canvas.height, Math.ceil(interaction.y + interaction.radius)); y++) {
-                    for (let x = Math.max(0, Math.floor(interaction.x - interaction.radius)); 
-                         x < Math.min(canvas.width, Math.ceil(interaction.x + interaction.radius)); x++) {
-                        const distance = Math.sqrt(
-                            Math.pow(x - interaction.x, 2) + 
-                            Math.pow(y - interaction.y, 2)
-                        );
-                        
-                        if (distance < interaction.radius) {
-                            const pixelIndex = y * canvas.width + x;
-                            const influence = Math.max(0, 1 - (distance / interaction.radius)) * opacity;
-                            
-                            // Combine influences - take the highest value
-                            colorInfluenceMap[pixelIndex] = Math.max(colorInfluenceMap[pixelIndex], influence);
-                        }
-                    }
-                }
-            });
-        }
-        
-        for (let i = 0; i < currentData.length; i += 4) {
-            const r = originalData[i];
-            const g = originalData[i + 1];
-            const b = originalData[i + 2];
+            // Create a frame with current noise pattern and color
+            const currentImageData = ctx.createImageData(canvas.width, canvas.height);
+            const currentData = currentImageData.data;
+            const originalData = window.originalImageData.data;
+            const staticData = window.staticNoiseData.data;
+            const bgColor = window.backgroundColor;
             
-            if (!isBackgroundColor(r, g, b, bgColor)) {
-                // Animate foreground pixels with dynamic noise
-                const value = getRandomPixel();
-                
-                if (isColorEnabled) {
-                    // Calculate pixel position
-                    const pixelX = (i / 4) % canvas.width;
-                    const pixelY = Math.floor((i / 4) / canvas.width);
-                    let colorInfluence = 0;
+            // For color mode, calculate the color influence map for this frame
+            const colorInfluenceMap = new Float32Array(canvas.width * canvas.height);
+            const frameTime = frameNum * frameTimeMs;
+            const fadeTime = 2000; // ms for color to fade out
+            
+            if (isColorEnabled && gifColorInteractions.length > 0) {
+                // Calculate which interactions are active at this frame time
+                gifColorInteractions.forEach(interaction => {
+                    const timeDiff = frameTime - (interaction.createdAt - gifColorInteractions[0].createdAt);
                     
-                    if (advancedColorMode) {
-                        // Use the pre-computed influence map for advanced mode
-                        const pixelIndex = pixelY * canvas.width + pixelX;
-                        colorInfluence = colorInfluenceMap[pixelIndex];
-                    } else {
-                        // Calculate distance from color ball center for automatic mode
-                        const distance = Math.sqrt(
-                          Math.pow(pixelX - gifColorBallX, 2) + 
-                          Math.pow(pixelY - gifColorBallY, 2)
-                        );
-                        
-                        // Apply color based on distance from color ball
-                        if (distance < colorBallRadius) {
-                            colorInfluence = Math.max(0, 1 - (distance / colorBallRadius));
-                        }
+                    // Skip if this interaction hasn't happened yet or has faded out
+                    if (timeDiff < 0 || (!interaction.active && timeDiff > fadeTime)) {
+                        return;
                     }
                     
-                    if (colorInfluence > 0) {
-                        // Add some randomness to make it more dynamic
-                        const randomFactor = Math.random() * 0.3;
-                        const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
+                    // Calculate opacity based on time (fade out effect)
+                    let opacity = 1;
+                    if (!interaction.active && timeDiff > 0) {
+                        opacity = 1 - (timeDiff / fadeTime);
+                        if (opacity <= 0) return;
+                    }
+                    
+                    // Apply influence to pixels in radius
+                    for (let y = Math.max(0, Math.floor(interaction.y - interaction.radius)); 
+                         y < Math.min(canvas.height, Math.ceil(interaction.y + interaction.radius)); y++) {
+                        for (let x = Math.max(0, Math.floor(interaction.x - interaction.radius)); 
+                             x < Math.min(canvas.width, Math.ceil(interaction.x + interaction.radius)); x++) {
+                            const distance = Math.sqrt(
+                                Math.pow(x - interaction.x, 2) + 
+                                Math.pow(y - interaction.y, 2)
+                            );
+                            
+                            if (distance < interaction.radius) {
+                                const pixelIndex = y * canvas.width + x;
+                                const influence = Math.max(0, 1 - (distance / interaction.radius)) * opacity;
+                                
+                                // Combine influences - take the highest value
+                                colorInfluenceMap[pixelIndex] = Math.max(colorInfluenceMap[pixelIndex], influence);
+                            }
+                        }
+                    }
+                });
+            }
+            
+            for (let i = 0; i < currentData.length; i += 4) {
+                const r = originalData[i];
+                const g = originalData[i + 1];
+                const b = originalData[i + 2];
+                
+                if (!isBackgroundColor(r, g, b, bgColor)) {
+                    // Animate foreground pixels with dynamic noise
+                    const value = getRandomPixel();
+                    
+                    if (isColorEnabled) {
+                        // Calculate pixel position
+                        const pixelX = (i / 4) % canvas.width;
+                        const pixelY = Math.floor((i / 4) / canvas.width);
+                        let colorInfluence = 0;
                         
-                        // Mix original colors with noise with varying influence
-                        currentData[i] = Math.floor(r * effectiveInfluence + value * (1 - effectiveInfluence));
-                        currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
-                        currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
+                        if (gifColorInteractions.length > 0) {
+                            // Use the pre-computed influence map for recorded interactions
+                            const pixelIndex = pixelY * canvas.width + pixelX;
+                            colorInfluence = colorInfluenceMap[pixelIndex];
+                        } else {
+                            // Calculate distance from color ball center for automatic mode
+                            const distance = Math.sqrt(
+                              Math.pow(pixelX - gifColorBallX, 2) + 
+                              Math.pow(pixelY - gifColorBallY, 2)
+                            );
+                            
+                            // Apply color based on distance from color ball
+                            if (distance < colorBallRadius) {
+                                colorInfluence = Math.max(0, 1 - (distance / colorBallRadius));
+                            }
+                        }
+                        
+                        if (colorInfluence > 0) {
+                            // Add some randomness to make it more dynamic
+                            const randomFactor = Math.random() * 0.3;
+                            const effectiveInfluence = colorInfluence * (0.5 + randomFactor);
+                            
+                            // Mix original colors with noise with varying influence
+                            currentData[i] = Math.floor(r * effectiveInfluence + value * (1 - effectiveInfluence));
+                            currentData[i + 1] = Math.floor(g * effectiveInfluence + value * (1 - effectiveInfluence));
+                            currentData[i + 2] = Math.floor(b * effectiveInfluence + value * (1 - effectiveInfluence));
+                        } else {
+                            // Outside color ball radius - just use noise value
+                            currentData[i] = value;
+                            currentData[i + 1] = value;
+                            currentData[i + 2] = value;
+                        }
                     } else {
-                        // Outside color ball radius - just use noise value
+                        // B&W mode: Just use noise value for all channels
                         currentData[i] = value;
                         currentData[i + 1] = value;
                         currentData[i + 2] = value;
                     }
+                    
+                    currentData[i + 3] = 255;
                 } else {
-                    // B&W mode: Just use noise value for all channels
-                    currentData[i] = value;
-                    currentData[i + 1] = value;
-                    currentData[i + 2] = value;
+                    // Use the pre-generated static noise for background
+                    currentData[i] = staticData[i];
+                    currentData[i + 1] = staticData[i + 1];
+                    currentData[i + 2] = staticData[i + 2];
+                    currentData[i + 3] = 255;
                 }
-                
-                currentData[i + 3] = 255;
-            } else {
-                // Use the pre-generated static noise for background
-                currentData[i] = staticData[i];
-                currentData[i + 1] = staticData[i + 1];
-                currentData[i + 2] = staticData[i + 2];
-                currentData[i + 3] = 255;
             }
+            
+            // Draw frame to temp canvas
+            tempCtx.putImageData(currentImageData, 0, 0);
+            
+            // Add frame to GIF
+            gif.addFrame(tempCanvas, {
+                delay: 50, 
+                copy: true
+            });
         }
         
-        // Draw frame to temp canvas
-        tempCtx.putImageData(currentImageData, 0, 0);
+        // Restore original color ball position and velocity
+        colorBallX = savedColorBallX;
+        colorBallY = savedColorBallY;
+        colorBallVelocityX = savedVelocityX;
+        colorBallVelocityY = savedVelocityY;
         
-        // Add frame to GIF
-        gif.addFrame(tempCanvas, {
-            delay: 50, 
-            copy: true
+        // Complete GIF generation and download
+        gif.on('finished', function(blob) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'noisy-screenshot.gif';
+            link.click();
+            
+            // Cleanup
+            setTimeout(() => {
+                URL.revokeObjectURL(url);
+            }, 1000);
+            
+            // Hide progress and recording message
+            gifProgress.style.display = 'none';
+            downloadGifButton.disabled = false;
+            
+            if (recordingMessage) {
+                document.body.removeChild(recordingMessage);
+            }
         });
+        
+        // Start rendering
+        gif.render();
     }
-    
-    // Restore original color ball position and velocity
-    colorBallX = savedColorBallX;
-    colorBallY = savedColorBallY;
-    colorBallVelocityX = savedVelocityX;
-    colorBallVelocityY = savedVelocityY;
-    
-    // Complete GIF generation and download
-    gif.on('finished', function(blob) {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'noisy-screenshot.gif';
-        link.click();
-        
-        // Cleanup
-        setTimeout(() => {
-            URL.revokeObjectURL(url);
-        }, 1000);
-        
-        // Hide progress and enable download button
-        gifProgress.style.display = 'none';
-        downloadGifButton.disabled = false;
-    });
-    
-    // Start rendering
-    gif.render();
-}
-
-// Show options dialog for GIF export
-function showGifOptionsDialog() {
-    const dialogOverlay = document.createElement('div');
-    dialogOverlay.id = 'gifOptionsDialog';
-    dialogOverlay.style.position = 'fixed';
-    dialogOverlay.style.top = '0';
-    dialogOverlay.style.left = '0';
-    dialogOverlay.style.width = '100%';
-    dialogOverlay.style.height = '100%';
-    dialogOverlay.style.backgroundColor = 'rgba(0,0,0,0.7)';
-    dialogOverlay.style.display = 'flex';
-    dialogOverlay.style.justifyContent = 'center';
-    dialogOverlay.style.alignItems = 'center';
-    dialogOverlay.style.zIndex = '1000';
-    
-    const dialogContent = document.createElement('div');
-    dialogContent.style.backgroundColor = '#222';
-    dialogContent.style.padding = '20px';
-    dialogContent.style.borderRadius = '10px';
-    dialogContent.style.maxWidth = '400px';
-    dialogContent.style.width = '90%';
-    dialogContent.style.color = 'white';
-    
-    dialogContent.innerHTML = `
-        <h3 style="margin-top: 0;">GIF Export Options</h3>
-        <div style="margin-bottom: 15px;">
-            <label for="gifQualitySelect">Quality:</label>
-            <select id="gifQualitySelect" style="padding: 5px; margin-left: 10px; background: #333; color: white; border: 1px solid #444;">
-                <option value="1">Maximum (Slowest)</option>
-                <option value="5">High</option>
-                <option value="10" selected>Medium</option>
-                <option value="15">Low</option>
-                <option value="20">Minimum (Fastest)</option>
-            </select>
-        </div>
-        <div style="margin-bottom: 15px;">
-            <label for="gifCompressionSelect">Compression Method:</label>
-            <select id="gifCompressionSelect" style="padding: 5px; margin-left: 10px; background: #333; color: white; border: 1px solid #444;">
-                <option value="auto" selected>Automatic</option>
-                <option value="dither">Dithering</option>
-                <option value="none">None</option>
-            </select>
-        </div>
-        <div style="margin-bottom: 15px;">
-            <label for="gifFramesSelect">Frames:</label>
-            <select id="gifFramesSelect" style="padding: 5px; margin-left: 10px; background: #333; color: white; border: 1px solid #444;">
-                <option value="60">60 (Fast)</option>
-                <option value="120" selected>120 (Medium)</option>
-                <option value="180">180 (Smooth)</option>
-                <option value="240">240 (Detailed)</option>
-            </select>
-        </div>
-        <div style="display: flex; justify-content: space-between; margin-top: 20px;">
-            <button id="cancelGifOptions" style="padding: 8px 15px; border: none; border-radius: 5px; background: #555; color: white; cursor: pointer;">Cancel</button>
-            <button id="confirmGifOptions" style="padding: 8px 15px; border: none; border-radius: 5px; background: #4CAF50; color: white; cursor: pointer;">Export GIF</button>
-        </div>
-    `;
-    
-    dialogOverlay.appendChild(dialogContent);
-    document.body.appendChild(dialogOverlay);
-    
-    // Set event listeners
-    document.getElementById('cancelGifOptions').addEventListener('click', () => {
-        document.body.removeChild(dialogOverlay);
-    });
-    
-    document.getElementById('confirmGifOptions').addEventListener('click', () => {
-        // Save settings
-        gifQuality = parseInt(document.getElementById('gifQualitySelect').value);
-        gifCompression = document.getElementById('gifCompressionSelect').value;
-        const framesCount = parseInt(document.getElementById('gifFramesSelect').value);
-        
-        // Remove dialog
-        document.body.removeChild(dialogOverlay);
-        
-        // Generate GIF with new settings
-        generateAndDownloadGif();
-    });
 }
