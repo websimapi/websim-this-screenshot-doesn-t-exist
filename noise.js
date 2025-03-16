@@ -52,6 +52,9 @@ let colorBallRadius = 100; // Radius of color influence
 let colorInteractions = []; // Store user color interactions
 let advancedColorMode = false; // Track if advanced color mode is enabled
 let recordingColorInteractions = false; // Flag for recording color interactions
+let isRecordingFinalized = false; // Flag to track if recording is finalized
+let gifQuality = 10; // Default GIF quality
+let gifCompression = 'auto'; // Compression method
 
 // Toggle background color
 bgToggleButton.addEventListener('click', () => {
@@ -84,6 +87,7 @@ colorToggleButton.addEventListener('click', () => {
 function toggleAdvancedColorMode() {
   advancedColorMode = !advancedColorMode;
   isColorEnabled = advancedColorMode ? true : isColorEnabled;
+  isRecordingFinalized = false; // Reset finalized flag when toggling
   
   const advancedButton = document.getElementById('advancedColorButton');
   if (advancedButton) {
@@ -98,11 +102,37 @@ function toggleAdvancedColorMode() {
     document.addEventListener('mouseup', handleCanvasRelease);
     // Clear previous color interactions
     colorInteractions = [];
+    
+    // Create finalize button if it doesn't exist
+    if (!document.getElementById('finalizeColorButton')) {
+      const finalizeButton = document.createElement('button');
+      finalizeButton.id = 'finalizeColorButton';
+      finalizeButton.textContent = 'Finalize Color Interactions';
+      finalizeButton.className = 'advanced-color-button';
+      finalizeButton.style.display = 'none';
+      finalizeButton.addEventListener('click', finalizeColorInteractions);
+      advancedButton.parentNode.insertBefore(finalizeButton, advancedButton.nextSibling);
+    }
+    document.getElementById('finalizeColorButton').style.display = 'inline-block';
   } else {
     // Remove listeners when not in advanced mode
     canvas.removeEventListener('mousedown', handleCanvasClick);
     canvas.removeEventListener('mousemove', handleCanvasMove);
     document.removeEventListener('mouseup', handleCanvasRelease);
+    // Hide finalize button
+    if (document.getElementById('finalizeColorButton')) {
+      document.getElementById('finalizeColorButton').style.display = 'none';
+    }
+  }
+}
+
+// Finalize color interactions for export
+function finalizeColorInteractions() {
+  isRecordingFinalized = true;
+  const finalizeButton = document.getElementById('finalizeColorButton');
+  if (finalizeButton) {
+    finalizeButton.textContent = 'Color Interactions Finalized';
+    finalizeButton.classList.add('active');
   }
 }
 
@@ -825,6 +855,12 @@ async function generateAndDownloadGif() {
         });
     }
     
+    // Show compression options dialog
+    if (!document.getElementById('gifOptionsDialog')) {
+        showGifOptionsDialog();
+        return;
+    }
+    
     // Show progress indicator
     gifProgress.style.display = 'block';
     gifProgressText.textContent = '0%';
@@ -833,9 +869,10 @@ async function generateAndDownloadGif() {
     // Create a GIF instance
     const gif = new GIF({
         workers: 2,
-        quality: 10,
+        quality: gifQuality,
         width: canvas.width,
         height: canvas.height,
+        dither: gifCompression === 'dither' ? true : false,
         workerScript: URL.createObjectURL(gifWorkerBlob),
         transparent: isBlackBackground ? null : 0x00000000
     });
@@ -856,34 +893,16 @@ async function generateAndDownloadGif() {
     let gifColorInteractions = [];
     const interactionDuration = 4000; // ms - how long to replay the interactions
     
-    // Start recording color interactions if in advanced mode
+    // For advanced mode, use existing color interactions if finalized
     if (advancedColorMode) {
-        recordingColorInteractions = true;
-        gifColorInteractions = [...colorInteractions]; // Save the current interactions
-        
-        // Create a temporary recording dialog
-        const recordingDialog = document.createElement('div');
-        recordingDialog.style.position = 'absolute';
-        recordingDialog.style.top = '10px';
-        recordingDialog.style.left = '50%';
-        recordingDialog.style.transform = 'translateX(-50%)';
-        recordingDialog.style.backgroundColor = 'rgba(0,0,0,0.8)';
-        recordingDialog.style.color = 'white';
-        recordingDialog.style.padding = '10px 20px';
-        recordingDialog.style.borderRadius = '5px';
-        recordingDialog.style.zIndex = '1000';
-        recordingDialog.textContent = 'Recording color interactions for GIF export...';
-        document.body.appendChild(recordingDialog);
-        
-        // Allow time to record new interactions
-        await new Promise(resolve => setTimeout(resolve, interactionDuration));
-        
-        // Capture final interactions
+        if (!isRecordingFinalized) {
+            alert('Please finalize your color interactions first by clicking "Finalize Color Interactions" button.');
+            gifProgress.style.display = 'none';
+            downloadGifButton.disabled = false;
+            return;
+        }
+        // Use the existing interactions that were already finalized
         gifColorInteractions = [...colorInteractions];
-        recordingColorInteractions = false;
-        
-        // Remove recording dialog
-        document.body.removeChild(recordingDialog);
     }
     
     // Save current color ball position/velocity to restore later
@@ -1068,4 +1087,84 @@ async function generateAndDownloadGif() {
     
     // Start rendering
     gif.render();
+}
+
+// Show options dialog for GIF export
+function showGifOptionsDialog() {
+    const dialogOverlay = document.createElement('div');
+    dialogOverlay.id = 'gifOptionsDialog';
+    dialogOverlay.style.position = 'fixed';
+    dialogOverlay.style.top = '0';
+    dialogOverlay.style.left = '0';
+    dialogOverlay.style.width = '100%';
+    dialogOverlay.style.height = '100%';
+    dialogOverlay.style.backgroundColor = 'rgba(0,0,0,0.7)';
+    dialogOverlay.style.display = 'flex';
+    dialogOverlay.style.justifyContent = 'center';
+    dialogOverlay.style.alignItems = 'center';
+    dialogOverlay.style.zIndex = '1000';
+    
+    const dialogContent = document.createElement('div');
+    dialogContent.style.backgroundColor = '#222';
+    dialogContent.style.padding = '20px';
+    dialogContent.style.borderRadius = '10px';
+    dialogContent.style.maxWidth = '400px';
+    dialogContent.style.width = '90%';
+    dialogContent.style.color = 'white';
+    
+    dialogContent.innerHTML = `
+        <h3 style="margin-top: 0;">GIF Export Options</h3>
+        <div style="margin-bottom: 15px;">
+            <label for="gifQualitySelect">Quality:</label>
+            <select id="gifQualitySelect" style="padding: 5px; margin-left: 10px; background: #333; color: white; border: 1px solid #444;">
+                <option value="1">Maximum (Slowest)</option>
+                <option value="5">High</option>
+                <option value="10" selected>Medium</option>
+                <option value="15">Low</option>
+                <option value="20">Minimum (Fastest)</option>
+            </select>
+        </div>
+        <div style="margin-bottom: 15px;">
+            <label for="gifCompressionSelect">Compression Method:</label>
+            <select id="gifCompressionSelect" style="padding: 5px; margin-left: 10px; background: #333; color: white; border: 1px solid #444;">
+                <option value="auto" selected>Automatic</option>
+                <option value="dither">Dithering</option>
+                <option value="none">None</option>
+            </select>
+        </div>
+        <div style="margin-bottom: 15px;">
+            <label for="gifFramesSelect">Frames:</label>
+            <select id="gifFramesSelect" style="padding: 5px; margin-left: 10px; background: #333; color: white; border: 1px solid #444;">
+                <option value="60">60 (Fast)</option>
+                <option value="120" selected>120 (Medium)</option>
+                <option value="180">180 (Smooth)</option>
+                <option value="240">240 (Detailed)</option>
+            </select>
+        </div>
+        <div style="display: flex; justify-content: space-between; margin-top: 20px;">
+            <button id="cancelGifOptions" style="padding: 8px 15px; border: none; border-radius: 5px; background: #555; color: white; cursor: pointer;">Cancel</button>
+            <button id="confirmGifOptions" style="padding: 8px 15px; border: none; border-radius: 5px; background: #4CAF50; color: white; cursor: pointer;">Export GIF</button>
+        </div>
+    `;
+    
+    dialogOverlay.appendChild(dialogContent);
+    document.body.appendChild(dialogOverlay);
+    
+    // Set event listeners
+    document.getElementById('cancelGifOptions').addEventListener('click', () => {
+        document.body.removeChild(dialogOverlay);
+    });
+    
+    document.getElementById('confirmGifOptions').addEventListener('click', () => {
+        // Save settings
+        gifQuality = parseInt(document.getElementById('gifQualitySelect').value);
+        gifCompression = document.getElementById('gifCompressionSelect').value;
+        const framesCount = parseInt(document.getElementById('gifFramesSelect').value);
+        
+        // Remove dialog
+        document.body.removeChild(dialogOverlay);
+        
+        // Generate GIF with new settings
+        generateAndDownloadGif();
+    });
 }
