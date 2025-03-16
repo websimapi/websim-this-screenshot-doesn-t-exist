@@ -140,64 +140,14 @@ function generateNoise() {
   ctx.putImageData(imageData, 0, 0);
 }
 
-// Improved function to detect the background color with more sophisticated analysis
+// Detect the most common color (likely background)
 function detectBackgroundColor(imageData) {
-  const data = imageData.data;
-  const width = imageData.width;
-  const height = imageData.height;
   const colorMap = new Map();
+  const data = imageData.data;
   
-  // Sample pixels from the border (more likely to be background)
-  const borderPixels = [];
-  
-  // Top and bottom edges
-  for (let x = 0; x < width; x++) {
-    // Top edge
-    const topIndex = (0 * width + x) * 4;
-    borderPixels.push({
-      r: data[topIndex],
-      g: data[topIndex + 1],
-      b: data[topIndex + 2]
-    });
-    
-    // Bottom edge
-    const bottomIndex = ((height - 1) * width + x) * 4;
-    borderPixels.push({
-      r: data[bottomIndex],
-      g: data[bottomIndex + 1],
-      b: data[bottomIndex + 2]
-    });
-  }
-  
-  // Left and right edges
-  for (let y = 0; y < height; y++) {
-    // Left edge
-    const leftIndex = (y * width + 0) * 4;
-    borderPixels.push({
-      r: data[leftIndex],
-      g: data[leftIndex + 1],
-      b: data[leftIndex + 2]
-    });
-    
-    // Right edge
-    const rightIndex = (y * width + (width - 1)) * 4;
-    borderPixels.push({
-      r: data[rightIndex],
-      g: data[rightIndex + 1],
-      b: data[rightIndex + 2]
-    });
-  }
-  
-  // Count color frequencies from border pixels
-  for (const pixel of borderPixels) {
-    const color = `${pixel.r},${pixel.g},${pixel.b}`;
-    colorMap.set(color, (colorMap.get(color) || 0) + 1);
-  }
-  
-  // Now analyze all pixels with higher weight for border pixels
   for (let i = 0; i < data.length; i += 4) {
     const color = `${data[i]},${data[i + 1]},${data[i + 2]}`;
-    colorMap.set(color, (colorMap.get(color) || 0) + 0.5); // Less weight for non-border pixels
+    colorMap.set(color, (colorMap.get(color) || 0) + 1);
   }
   
   let maxCount = 0;
@@ -211,12 +161,6 @@ function detectBackgroundColor(imageData) {
   }
   
   return backgroundColor.split(',').map(Number);
-}
-
-function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
-  return Math.abs(r - bgColor[0]) < tolerance &&
-         Math.abs(g - bgColor[1]) < tolerance &&
-         Math.abs(b - bgColor[2]) < tolerance;
 }
 
 async function applyNoiseEffect(image) {
@@ -266,6 +210,21 @@ async function applyNoiseEffect(image) {
   });
 }
 
+function isBackgroundColor(r, g, b, bgColor, tolerance = 30) {
+  // Improved edge detection - check if the color is close to background color
+  // but add extra constraints for white backgrounds to avoid removing light colors in the image
+  if (bgColor[0] > 220 && bgColor[1] > 220 && bgColor[2] > 220) {
+    // White background case - more strict checking to preserve interior details
+    // Only consider it background if very close to pure white
+    return r > 240 && g > 240 && b > 240;
+  } else {
+    // For darker backgrounds, use standard tolerance
+    return Math.abs(r - bgColor[0]) < tolerance &&
+           Math.abs(g - bgColor[1]) < tolerance &&
+           Math.abs(b - bgColor[2]) < tolerance;
+  }
+}
+
 function animateNoise() {
   if (!window.originalImageData || !window.backgroundColor || !window.staticNoiseData) {
     generateNoise();
@@ -293,26 +252,12 @@ function animateNoise() {
   const staticData = window.staticNoiseData.data;
   const bgColor = window.backgroundColor;
   
-  // Calculate adaptive tolerance based on image contrast
-  let contrastSum = 0;
-  const sampleSize = Math.min(10000, originalData.length / 4); // Sample up to 10000 pixels
-  for (let i = 0; i < sampleSize; i++) {
-    const randomIndex = Math.floor(Math.random() * (originalData.length / 4)) * 4;
-    const r = originalData[randomIndex];
-    const g = originalData[randomIndex + 1];
-    const b = originalData[randomIndex + 2];
-    contrastSum += Math.abs(r - bgColor[0]) + Math.abs(g - bgColor[1]) + Math.abs(b - bgColor[2]);
-  }
-  const avgContrast = contrastSum / (sampleSize * 3);
-  // Adjust tolerance based on average contrast - higher contrast images need lower tolerance
-  const adaptiveTolerance = Math.max(10, Math.min(40, 50 - avgContrast / 2));
-  
   for (let i = 0; i < currentData.length; i += 4) {
     const r = originalData[i];
     const g = originalData[i + 1];
     const b = originalData[i + 2];
     
-    if (!isBackgroundColor(r, g, b, bgColor, adaptiveTolerance)) {
+    if (!isBackgroundColor(r, g, b, bgColor)) {
       // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
       
@@ -374,8 +319,10 @@ async function generateImage() {
   let prompt = promptInput.value.trim();
   if (!prompt) return;
 
-  // Append background color to the prompt
-  const bgText = isBlackBackground ? "black background" : "white background";
+  // Append background color to the prompt with more detailed instructions
+  const bgText = isBlackBackground ? 
+    "with a completely solid pure black background, no texture or gradient" : 
+    "with a completely solid pure white background, no texture or gradient";
   prompt = `${prompt}, ${bgText}`;
 
   generateButton.disabled = true;
@@ -601,20 +548,6 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
   const originalData = originalImageData.data;
   const staticData = staticNoiseData.data;
   
-  // Calculate adaptive tolerance based on image contrast
-  let contrastSum = 0;
-  const sampleSize = Math.min(5000, originalData.length / 4); // Sample fewer pixels for gallery items
-  for (let i = 0; i < sampleSize; i++) {
-    const randomIndex = Math.floor(Math.random() * (originalData.length / 4)) * 4;
-    const r = originalData[randomIndex];
-    const g = originalData[randomIndex + 1];
-    const b = originalData[randomIndex + 2];
-    contrastSum += Math.abs(r - bgColor[0]) + Math.abs(g - bgColor[1]) + Math.abs(b - bgColor[2]);
-  }
-  const avgContrast = contrastSum / (sampleSize * 3);
-  // Adjust tolerance based on average contrast
-  const adaptiveTolerance = Math.max(10, Math.min(40, 50 - avgContrast / 2));
-  
   // Use a local ball position for gallery items
   let localBallX, localBallY;
   if (useColor) {
@@ -628,7 +561,7 @@ function animateGalleryItemNoise(ctx, originalImageData, bgColor, staticNoiseDat
     const g = originalData[i + 1];
     const b = originalData[i + 2];
     
-    if (!isBackgroundColor(r, g, b, bgColor, adaptiveTolerance)) {
+    if (!isBackgroundColor(r, g, b, bgColor)) {
       // Animate foreground pixels with dynamic noise
       const value = getRandomPixel();
       
@@ -777,7 +710,7 @@ async function generateAndDownloadGif() {
     });
 
     // Generate frames for the GIF
-    const framesCount = 120; 
+    const framesCount = 180; // Increased frame count for smoother animation
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = canvas.width;
     tempCanvas.height = canvas.height;
@@ -790,26 +723,11 @@ async function generateAndDownloadGif() {
     const savedVelocityY = colorBallVelocityY;
     
     // Use a faster velocity for the color ball in the GIF to match visual speed
-    let gifColorBallVelocityX = colorBallVelocityX * 3; 
-    let gifColorBallVelocityY = colorBallVelocityY * 3;
+    let gifColorBallVelocityX = colorBallVelocityX * 4; // Increased speed
+    let gifColorBallVelocityY = colorBallVelocityY * 4; // Increased speed
     let gifColorBallX = colorBallX;
     let gifColorBallY = colorBallY;
     
-    // Calculate adaptive tolerance based on image contrast for the GIF
-    const originalData = window.originalImageData.data;
-    const bgColor = window.backgroundColor;
-    let contrastSum = 0;
-    const sampleSize = Math.min(10000, originalData.length / 4);
-    for (let i = 0; i < sampleSize; i++) {
-      const randomIndex = Math.floor(Math.random() * (originalData.length / 4)) * 4;
-      const r = originalData[randomIndex];
-      const g = originalData[randomIndex + 1];
-      const b = originalData[randomIndex + 2];
-      contrastSum += Math.abs(r - bgColor[0]) + Math.abs(g - bgColor[1]) + Math.abs(b - bgColor[2]);
-    }
-    const avgContrast = contrastSum / (sampleSize * 3);
-    const adaptiveTolerance = Math.max(10, Math.min(40, 50 - avgContrast / 2));
-
     for (let frameNum = 0; frameNum < framesCount; frameNum++) {
         // Update color ball position for smooth animation with faster speed
         if (isColorEnabled) {
@@ -837,7 +755,7 @@ async function generateAndDownloadGif() {
             const g = originalData[i + 1];
             const b = originalData[i + 2];
             
-            if (!isBackgroundColor(r, g, b, bgColor, adaptiveTolerance)) {
+            if (!isBackgroundColor(r, g, b, bgColor)) {
                 // Animate foreground pixels with dynamic noise
                 const value = getRandomPixel();
                 
@@ -891,7 +809,7 @@ async function generateAndDownloadGif() {
         
         // Add frame to GIF
         gif.addFrame(tempCanvas, {
-            delay: 50, 
+            delay: 40, // ~25fps for smoother animation
             copy: true
         });
     }
